@@ -381,7 +381,7 @@ end)()
 Lang.Snapshot = Lang.SnapshotGuis()
 
 local Library = loadstring(game:HttpGet(
-    "https://raw.githubusercontent.com/ThienbaoSylphin/UI/refs/heads/main/AuraUI.lua"
+    "https://raw.githubusercontent.com/ThienbaoSylphin/UI/refs/heads/main/SylUI.lua"
 ))()
 
 if type(Library) ~= "table" or type(Library.CreateWindow) ~= "function" then
@@ -389,7 +389,7 @@ if type(Library) ~= "table" or type(Library.CreateWindow) ~= "function" then
         getgenv().AutoBountyMainLoaded = nil
         getgenv().AutoBountyMainReady = nil
     end
-    warn("[Auto Bounty] AuraUI returned no CreateWindow API: https://raw.githubusercontent.com/ThienbaoSylphin/UI/refs/heads/main/AuraUI.lua")
+    warn("[Auto Bounty] AuraUI returned no CreateWindow API: https://raw.githubusercontent.com/ThienbaoSylphin/UI/refs/heads/main/SylUI.lua")
     return
 end
 
@@ -2113,7 +2113,7 @@ local HUD = {}
 
 do
 local function SetupHUD()
-local RE_EXECUTE_URL = "https://raw.githubusercontent.com/ThienbaoSylphin/UI/refs/heads/main/SylPhin_PVP_AuraUI.lua"
+local RE_EXECUTE_URL = "https://raw.githubusercontent.com/ThienbaoSylphin/UI/refs/heads/main/SylPhin_PVP.lua"
 local SCRIPT_START_TICK = tick()
 local RunTimeCarry = tonumber(getgenv and getgenv().AutoBountyRunTime) or 0
 local BountyBase = nil
