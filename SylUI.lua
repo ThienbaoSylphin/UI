@@ -489,10 +489,10 @@ __AuraModules["Core.Icons"] = function()
 
     -- Subtle individual accent colors for sidebar navigation icons (Reference Image 2)
     Icons.Accents = {
-        Blue = Color3.fromRGB(56, 152, 236),    -- General navigation
-        Green = Color3.fromRGB(46, 184, 92),    -- Account-related items
-        Purple = Color3.fromRGB(155, 81, 224),  -- Update / settings / customization items
-        Orange = Color3.fromRGB(234, 140, 21),  -- History / scripts / input items
+        Blue = Color3.fromRGB(35, 35, 35),
+        Green = Color3.fromRGB(35, 35, 35),
+        Purple = Color3.fromRGB(35, 35, 35),
+        Orange = Color3.fromRGB(35, 35, 35),
     }
 
     -- Clean minimalist Unicode/geometric glyphs fallback
@@ -1451,15 +1451,15 @@ __AuraModules["Core.Themes"] = function()
             SidebarText = Color3.fromRGB(34, 34, 34),               -- #222222 Dark Charcoal
             SectionBackground = Color3.fromRGB(255, 255, 255),      -- Crisp Elevated Card
             ElementBackground = Color3.fromRGB(247, 246, 252),      -- Subtle Pearl Control Surface
-            ElementHover = Color3.fromRGB(239, 236, 249),           -- Lavender-tinted Hover
-            ElementActive = Color3.fromRGB(233, 228, 248),          -- Pressed Lavender Surface
+            ElementHover = Color3.fromRGB(239, 239, 239),           -- Lavender-tinted Hover
+            ElementActive = Color3.fromRGB(228, 228, 228),          -- Pressed Lavender Surface
             InputBackground = Color3.fromRGB(252, 251, 255),        -- Clean Input Field
             PopupBackground = Color3.fromRGB(255, 255, 255),        -- Dropdown / Picker Surface
 
             -- Borders & Dividers (Thin Silver)
             Border = Color3.fromRGB(219, 222, 233),                 -- Fine Silver Stroke
             BorderStrong = Color3.fromRGB(194, 198, 214),           -- Emphasized Silver Stroke
-            BorderAccent = Color3.fromRGB(167, 139, 250),           -- Soft Lavender Active Border
+            BorderAccent = Color3.fromRGB(165, 165, 165),           -- Soft Lavender Active Border
             Divider = Color3.fromRGB(228, 230, 239),                -- Hairline Silver Divider
 
             -- Typography
@@ -1469,22 +1469,22 @@ __AuraModules["Core.Themes"] = function()
             TextOnAccent = Color3.fromRGB(255, 255, 255),           -- Pure White on Gradient
 
             -- Accents & Soft Purple Gradients
-            Accent = Color3.fromRGB(139, 92, 246),                  -- Royal Lavender
-            AccentSoft = Color3.fromRGB(237, 233, 254),             -- Subtle Lavender Wash
-            AccentHover = Color3.fromRGB(124, 58, 237),             -- Deeper Violet Hover
-            GradientStart = Color3.fromRGB(139, 92, 246),           -- Soft Violet
-            GradientEnd = Color3.fromRGB(192, 132, 252),            -- Luminous Orchid Lavender
+            Accent = Color3.fromRGB(28, 28, 28),                  -- Royal Lavender
+            AccentSoft = Color3.fromRGB(235, 235, 235),             -- Subtle Lavender Wash
+            AccentHover = Color3.fromRGB(55, 55, 55),             -- Deeper Violet Hover
+            GradientStart = Color3.fromRGB(25, 25, 25),           -- Soft Violet
+            GradientEnd = Color3.fromRGB(85, 85, 85),            -- Luminous Orchid Lavender
 
             -- Controls & Semantic States
             ToggleTrackOff = Color3.fromRGB(218, 221, 232),         -- Silver Off Track
             ToggleThumb = Color3.fromRGB(255, 255, 255),            -- Pure Pearl Thumb
             ShadowColor = Color3.fromRGB(142, 138, 168),            -- Soft Lavender-Silver Shadow
-            RippleColor = Color3.fromRGB(167, 139, 250),
+            RippleColor = Color3.fromRGB(125, 125, 125),
 
             Success = Color3.fromRGB(16, 185, 129),
             Warning = Color3.fromRGB(245, 158, 11),
             Error = Color3.fromRGB(239, 68, 68),
-            Info = Color3.fromRGB(139, 92, 246),
+            Info = Color3.fromRGB(45, 45, 45),
 
             -- Transparencies
             WindowTransparency = 0.04,
@@ -1504,31 +1504,31 @@ __AuraModules["Core.Themes"] = function()
             SidebarText = Color3.fromRGB(34, 34, 34),
             SectionBackground = Color3.fromRGB(252, 250, 255),
             ElementBackground = Color3.fromRGB(242, 238, 252),
-            ElementHover = Color3.fromRGB(232, 225, 248),
-            ElementActive = Color3.fromRGB(222, 212, 245),
+            ElementHover = Color3.fromRGB(239, 239, 239),
+            ElementActive = Color3.fromRGB(228, 228, 228),
             InputBackground = Color3.fromRGB(249, 247, 255),
             PopupBackground = Color3.fromRGB(252, 250, 255),
             Border = Color3.fromRGB(211, 204, 232),
             BorderStrong = Color3.fromRGB(184, 174, 216),
-            BorderAccent = Color3.fromRGB(147, 108, 248),
+            BorderAccent = Color3.fromRGB(165, 165, 165),
             Divider = Color3.fromRGB(221, 215, 238),
             TextPrimary = Color3.fromRGB(38, 30, 62),
             TextSecondary = Color3.fromRGB(102, 92, 136),
             TextMuted = Color3.fromRGB(150, 142, 180),
             TextOnAccent = Color3.fromRGB(255, 255, 255),
-            Accent = Color3.fromRGB(124, 77, 242),
-            AccentSoft = Color3.fromRGB(230, 221, 254),
-            AccentHover = Color3.fromRGB(109, 40, 217),
-            GradientStart = Color3.fromRGB(124, 58, 237),
-            GradientEnd = Color3.fromRGB(184, 126, 252),
+            Accent = Color3.fromRGB(28, 28, 28),
+            AccentSoft = Color3.fromRGB(235, 235, 235),
+            AccentHover = Color3.fromRGB(55, 55, 55),
+            GradientStart = Color3.fromRGB(25, 25, 25),
+            GradientEnd = Color3.fromRGB(85, 85, 85),
             ToggleTrackOff = Color3.fromRGB(208, 202, 228),
             ToggleThumb = Color3.fromRGB(255, 255, 255),
             ShadowColor = Color3.fromRGB(130, 118, 168),
-            RippleColor = Color3.fromRGB(147, 108, 248),
+            RippleColor = Color3.fromRGB(125, 125, 125),
             Success = Color3.fromRGB(16, 185, 129),
             Warning = Color3.fromRGB(245, 158, 11),
             Error = Color3.fromRGB(239, 68, 68),
-            Info = Color3.fromRGB(124, 77, 242),
+            Info = Color3.fromRGB(45, 45, 45),
             WindowTransparency = 0.04,
             GlassTransparency = 0.22,
             ShadowTransparency = 0.84,
@@ -1546,31 +1546,31 @@ __AuraModules["Core.Themes"] = function()
             SidebarText = Color3.fromRGB(34, 34, 34),
             SectionBackground = Color3.fromRGB(255, 255, 255),
             ElementBackground = Color3.fromRGB(244, 246, 251),
-            ElementHover = Color3.fromRGB(233, 237, 246),
-            ElementActive = Color3.fromRGB(223, 228, 240),
+            ElementHover = Color3.fromRGB(239, 239, 239),
+            ElementActive = Color3.fromRGB(228, 228, 228),
             InputBackground = Color3.fromRGB(250, 251, 255),
             PopupBackground = Color3.fromRGB(255, 255, 255),
             Border = Color3.fromRGB(209, 215, 228),
             BorderStrong = Color3.fromRGB(180, 189, 208),
-            BorderAccent = Color3.fromRGB(129, 140, 248),
+            BorderAccent = Color3.fromRGB(165, 165, 165),
             Divider = Color3.fromRGB(222, 227, 236),
             TextPrimary = Color3.fromRGB(24, 31, 48),
             TextSecondary = Color3.fromRGB(88, 99, 124),
             TextMuted = Color3.fromRGB(142, 152, 174),
             TextOnAccent = Color3.fromRGB(255, 255, 255),
-            Accent = Color3.fromRGB(99, 102, 241),
-            AccentSoft = Color3.fromRGB(224, 231, 255),
-            AccentHover = Color3.fromRGB(79, 70, 229),
-            GradientStart = Color3.fromRGB(99, 102, 241),
-            GradientEnd = Color3.fromRGB(165, 180, 252),
+            Accent = Color3.fromRGB(28, 28, 28),
+            AccentSoft = Color3.fromRGB(235, 235, 235),
+            AccentHover = Color3.fromRGB(55, 55, 55),
+            GradientStart = Color3.fromRGB(25, 25, 25),
+            GradientEnd = Color3.fromRGB(85, 85, 85),
             ToggleTrackOff = Color3.fromRGB(206, 213, 227),
             ToggleThumb = Color3.fromRGB(255, 255, 255),
             ShadowColor = Color3.fromRGB(130, 140, 165),
-            RippleColor = Color3.fromRGB(129, 140, 248),
+            RippleColor = Color3.fromRGB(125, 125, 125),
             Success = Color3.fromRGB(16, 185, 129),
             Warning = Color3.fromRGB(245, 158, 11),
             Error = Color3.fromRGB(239, 68, 68),
-            Info = Color3.fromRGB(99, 102, 241),
+            Info = Color3.fromRGB(45, 45, 45),
             WindowTransparency = 0.04,
             GlassTransparency = 0.24,
             ShadowTransparency = 0.84,
@@ -1588,31 +1588,31 @@ __AuraModules["Core.Themes"] = function()
             SidebarText = Color3.fromRGB(38, 30, 35),
             SectionBackground = Color3.fromRGB(255, 255, 255),
             ElementBackground = Color3.fromRGB(250, 245, 248),
-            ElementHover = Color3.fromRGB(244, 234, 240),
-            ElementActive = Color3.fromRGB(238, 223, 232),
+            ElementHover = Color3.fromRGB(239, 239, 239),
+            ElementActive = Color3.fromRGB(228, 228, 228),
             InputBackground = Color3.fromRGB(254, 251, 253),
             PopupBackground = Color3.fromRGB(255, 255, 255),
             Border = Color3.fromRGB(228, 214, 222),
             BorderStrong = Color3.fromRGB(206, 186, 198),
-            BorderAccent = Color3.fromRGB(217, 119, 179),
+            BorderAccent = Color3.fromRGB(165, 165, 165),
             Divider = Color3.fromRGB(236, 224, 231),
             TextPrimary = Color3.fromRGB(44, 28, 38),
             TextSecondary = Color3.fromRGB(118, 92, 108),
             TextMuted = Color3.fromRGB(165, 142, 156),
             TextOnAccent = Color3.fromRGB(255, 255, 255),
-            Accent = Color3.fromRGB(190, 92, 165),
-            AccentSoft = Color3.fromRGB(250, 232, 245),
-            AccentHover = Color3.fromRGB(168, 70, 144),
-            GradientStart = Color3.fromRGB(185, 88, 168),
-            GradientEnd = Color3.fromRGB(232, 148, 206),
+            Accent = Color3.fromRGB(28, 28, 28),
+            AccentSoft = Color3.fromRGB(235, 235, 235),
+            AccentHover = Color3.fromRGB(55, 55, 55),
+            GradientStart = Color3.fromRGB(25, 25, 25),
+            GradientEnd = Color3.fromRGB(85, 85, 85),
             ToggleTrackOff = Color3.fromRGB(226, 214, 222),
             ToggleThumb = Color3.fromRGB(255, 255, 255),
             ShadowColor = Color3.fromRGB(162, 134, 150),
-            RippleColor = Color3.fromRGB(217, 119, 179),
+            RippleColor = Color3.fromRGB(125, 125, 125),
             Success = Color3.fromRGB(16, 185, 129),
             Warning = Color3.fromRGB(245, 158, 11),
             Error = Color3.fromRGB(239, 68, 68),
-            Info = Color3.fromRGB(190, 92, 165),
+            Info = Color3.fromRGB(45, 45, 45),
             WindowTransparency = 0.04,
             GlassTransparency = 0.25,
             ShadowTransparency = 0.84,
@@ -1630,31 +1630,31 @@ __AuraModules["Core.Themes"] = function()
             SidebarText = Color3.fromRGB(236, 234, 246),
             SectionBackground = Color3.fromRGB(26, 24, 37),
             ElementBackground = Color3.fromRGB(33, 30, 47),
-            ElementHover = Color3.fromRGB(41, 37, 58),
-            ElementActive = Color3.fromRGB(50, 45, 70),
+            ElementHover = Color3.fromRGB(42, 42, 42),
+            ElementActive = Color3.fromRGB(54, 54, 54),
             InputBackground = Color3.fromRGB(22, 20, 32),
             PopupBackground = Color3.fromRGB(28, 26, 40),
             Border = Color3.fromRGB(52, 48, 72),
             BorderStrong = Color3.fromRGB(72, 67, 98),
-            BorderAccent = Color3.fromRGB(167, 139, 250),
+            BorderAccent = Color3.fromRGB(135, 135, 135),
             Divider = Color3.fromRGB(44, 41, 62),
             TextPrimary = Color3.fromRGB(244, 242, 252),
             TextSecondary = Color3.fromRGB(172, 168, 196),
             TextMuted = Color3.fromRGB(115, 111, 140),
             TextOnAccent = Color3.fromRGB(255, 255, 255),
-            Accent = Color3.fromRGB(154, 114, 252),
-            AccentSoft = Color3.fromRGB(56, 43, 92),
-            AccentHover = Color3.fromRGB(139, 92, 246),
-            GradientStart = Color3.fromRGB(139, 92, 246),
-            GradientEnd = Color3.fromRGB(192, 132, 252),
+            Accent = Color3.fromRGB(235, 235, 235),
+            AccentSoft = Color3.fromRGB(58, 58, 58),
+            AccentHover = Color3.fromRGB(255, 255, 255),
+            GradientStart = Color3.fromRGB(225, 225, 225),
+            GradientEnd = Color3.fromRGB(145, 145, 145),
             ToggleTrackOff = Color3.fromRGB(58, 54, 78),
             ToggleThumb = Color3.fromRGB(245, 243, 255),
             ShadowColor = Color3.fromRGB(5, 4, 10),
-            RippleColor = Color3.fromRGB(167, 139, 250),
+            RippleColor = Color3.fromRGB(180, 180, 180),
             Success = Color3.fromRGB(52, 211, 153),
             Warning = Color3.fromRGB(251, 191, 36),
             Error = Color3.fromRGB(248, 113, 113),
-            Info = Color3.fromRGB(167, 139, 250),
+            Info = Color3.fromRGB(220, 220, 220),
             WindowTransparency = 0.04,
             GlassTransparency = 0.35,
             ShadowTransparency = 0.65,
@@ -5590,8 +5590,13 @@ __AuraModules["UI.Section"] = function()
             Padding = UDim.new(0, 8),
         }, content)
 
+        local sectionDragOccurred = false
         if self.Collapsible then
             header.MouseButton1Click:Connect(function()
+                if sectionDragOccurred then
+                    sectionDragOccurred = false
+                    return
+                end
                 self:SetCollapsed(not self.Collapsed)
             end)
         end
@@ -5601,6 +5606,77 @@ __AuraModules["UI.Section"] = function()
         self._titleLabel = titleLabel
         self._headerDivider = headerDivider
         self._chevronHolder = chevronHolder
+
+        -- Drag the section header to reorder this card inside the current tab.
+        -- This works with mouse and touch and does not detach the card from its layout.
+        local UserInputService = __require("Core.Services").UserInputService
+        if UserInputService then
+            local dragStart = nil
+            local dragInput = nil
+            local dragActive = false
+
+            local function reorderAt(pointerY)
+                local siblings = {}
+                for _, child in ipairs(tab.ScrollContent:GetChildren()) do
+                    if child:IsA("Frame") and child ~= card
+                        and string.sub(child.Name, 1, 8) == "Section_" then
+                        table.insert(siblings, child)
+                    end
+                end
+
+                table.sort(siblings, function(a, b)
+                    return a.AbsolutePosition.Y < b.AbsolutePosition.Y
+                end)
+
+                local insertIndex = #siblings + 1
+                for index, sibling in ipairs(siblings) do
+                    local midpoint = sibling.AbsolutePosition.Y + sibling.AbsoluteSize.Y * 0.5
+                    if pointerY < midpoint then
+                        insertIndex = index
+                        break
+                    end
+                end
+
+                table.insert(siblings, insertIndex, card)
+                for index, sibling in ipairs(siblings) do
+                    sibling.LayoutOrder = index * 10
+                end
+            end
+
+            header.InputBegan:Connect(function(input)
+                if input.UserInputType == Enum.UserInputType.MouseButton1
+                    or input.UserInputType == Enum.UserInputType.Touch then
+                    dragStart = input.Position
+                    dragInput = input
+                    dragActive = false
+                end
+            end)
+
+            UserInputService.InputChanged:Connect(function(input)
+                if not dragStart or not dragInput then return end
+                local isMove = input.UserInputType == Enum.UserInputType.MouseMovement
+                    or (dragInput.UserInputType == Enum.UserInputType.Touch and input == dragInput)
+                if not isMove then return end
+
+                local delta = input.Position - dragStart
+                if not dragActive and math.abs(delta.Y) >= 7 then
+                    dragActive = true
+                    sectionDragOccurred = true
+                end
+                if dragActive then
+                    reorderAt(input.Position.Y)
+                end
+            end)
+
+            UserInputService.InputEnded:Connect(function(input)
+                if input == dragInput
+                    or input.UserInputType == Enum.UserInputType.MouseButton1 then
+                    dragStart = nil
+                    dragInput = nil
+                    dragActive = false
+                end
+            end)
+        end
 
         return self
     end
