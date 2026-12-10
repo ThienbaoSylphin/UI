@@ -1909,7 +1909,7 @@ local HUD = {}
 
 do
 local function SetupHUD()
-local RE_EXECUTE_URL = "https://raw.githubusercontent.com/realkismile/RJRHub/refs/heads/main/AutoBounty"
+local RE_EXECUTE_URL = "https://raw.githubusercontent.com/ThienbaoSylphin/UI/refs/heads/main/SylPhin_PVP_AuraUI.lua"
 local SCRIPT_START_TICK = tick()
 local RunTimeCarry = tonumber(getgenv and getgenv().AutoBountyRunTime) or 0
 local BountyBase = nil
