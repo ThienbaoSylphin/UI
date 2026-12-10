@@ -1,4 +1,4 @@
------ open source------pls join my discord server  https://discord.gg/rjrhub
+----- SylPhin
 while true do
 	task.wait()
 	if not (game:IsLoaded() and game.Players.LocalPlayer:FindFirstChild("DataLoaded")) then
@@ -6,11 +6,11 @@ while true do
 	end
 	break
 end
-if _G.RJR_HUB_autobounty_Loaded then
+if _G.SylPhinPvp then
 	return
 end
 
-_G.RJR_HUB_autobounty_Loaded = true
+_G.SylPhinPvp = true
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -23,155 +23,332 @@ local CommE = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("CommE")
 local LocalPlayer = Players.LocalPlayer
 local Net = ReplicatedStorage:WaitForChild("Modules"):WaitForChild("Net")
 
-local LangEnglish = (function()
-    local env = getgenv and getgenv()
-    if type(env) ~= "table" then return false end
-    local lang = env.Language
-    if type(lang) ~= "string" then lang = env.language end
-    if type(lang) ~= "string" then return false end
-    lang = string.lower(lang)
-    return lang == "english" or lang == "en" or lang == "eng"
-end)()
-
-local LangMap = {
-    ["水上行走 / 防落水"] = "Water Walk / Water Protection",
-    ["加厚水面，并保护追人及瞬步落点"] = "Thickens the water plane and protects chase/Soru destinations",
-    ["V4 后释放"] = "V4 Only",
-    ["开启后，本栏所选技能仅在 V4 变身期间释放"] = "Only cast this category's selected skills while transformed into V4",
-    ["性能优化"] = "FPS Boost",
-    ["简化地图与特效，分帧处理"] = "Simplifies map and effects with frame-batched processing",
-    ["画质正在恢复；flag 原值无法读取，需重进游戏恢复"] = "Restoring visuals; the original flag is unavailable, rejoin to reset it",
-    ["脚本已在运行中，请勿重复执行！"] = "Script is already running, do not execute again!",
-    ["基础版"] = "Basic",
-    ["自动赏金"] = "Auto Bounty",
-    ["技能配置"] = "Skill Config",
-    ["战斗设置"] = "Combat Settings",
-    ["服务器"] = "Server",
-    ["设置"] = "Settings",
-    ["自己"] = "Self",
-    ["已离开服务器"] = "Left the server",
-    ["未加载角色"] = "Character not loaded",
-    ["缺少 Humanoid/HRP"] = "Missing Humanoid/HRP",
-    ["已死亡"] = "Dead",
-    ["安全区且未战斗"] = "Safe zone, not in combat",
-    ["PVP 已关闭"] = "PvP disabled",
-    ["单人竞技场"] = "1v1 arena",
-    ["同队海军"] = "Same team (Marines)",
-    ["读不到等级"] = "Level unreadable",
-    ["等级差 > 700"] = "Level gap > 700",
-    ["本地角色未就绪"] = "Local character not ready",
-    ["距离 > 30000"] = "Distance > 30000",
-    ["锁定时间到"] = "Lock time reached",
-    ["信息面板更新异常"] = "Info panel update error",
-    ["未知"] = "Unknown",
-    ["当前赏金"] = "Bounty",
-    ["运行时间"] = "Runtime",
-    ["随机"] = "Random",
-    ["自动跳服"] = "Server Hop",
-    ["没有找到符合区域条件的服务器，稍后重试"] = "No server matched the region filter, retrying later",
-    ["传送前检测到赏金危险状态，已中止传送：继续上升等待"] = "Bounty at risk before teleport, aborted: keep ascending",
-    ["没有完全符合人数/赏金条件的服务器，已放宽筛选\\n跳到：%s | %d人 | 赏金 %s"] = "No server matched player/bounty filters, relaxed\\nHop to: %s | %d players | bounty %s",
-    ["已匹配服务器\\n区域：%s | 人数：%d | 赏金：%s"] = "Server matched\\nRegion: %s | Players: %d | Bounty: %s",
-    ["传送前出现目标，已取消传送"] = "Target appeared before teleport, cancelled",
-    ["赏金危险状态：禁止跳服，正在上升等待危险解除"] = "Bounty at risk: hop blocked, ascending until it clears",
-    ["当前服务器无目标，正在跳服..."] = "No target in this server, hopping...",
-    ["跳服途中进入赏金危险状态，已中止传送：继续上升等待"] = "Bounty became at risk during hop, aborted: keep ascending",
-    ["危险已解除，继续跳服"] = "Risk cleared, continuing hop",
-    ["目标 %s 不符合条件（%s），立刻换人"] = "Target %s no longer valid (%s), switching",
-    ["锁定 %s 已达 %.0f 秒（上限 %d 秒），换人锁定（该玩家 %d 秒内不再选）"] = "Locked %s for %.0f s (limit %d s), switching (that player is skipped for %d s)",
-    ["跳服途中出现目标，已立刻中止跳服并前去攻击"] = "Target appeared during hop, aborted and engaging",
-    ["主循环异常（已自动恢复）"] = "Main loop error (auto recovered)",
-    ["已进入新服务器，重新寻找目标"] = "Entered a new server, searching for a target",
-    ["技能"] = " Skills",
-    [" 蓄力"] = " Charge",
-    ["近战"] = "Melee",
-    ["剑"] = "Sword",
-    ["果实"] = "Fruit",
-    ["枪械"] = "Gun",
-    ["快速攻击"] = "Fast Attack",
-    ["果实m1攻击"] = "Fruit M1",
-    ["龙炮攻击"] = "Dragonstorm",
-    ["虚空果实m1"] = "Void Fruit M1",
-    ["战斗辅助"] = "Combat Assist",
-    ["自动开启 PVP"] = "Auto Enable PvP",
-    ["自动武装色"] = "Auto Buso",
-    ["自动见闻色"] = "Auto Ken",
-    ["自动 V3"] = "Auto V3",
-    ["自动使用种族 V3 技能"] = "Auto use race V3 ability",
-    ["单服最长停留(秒)"] = "Max Stay Per Server (s)",
-    ["本服停留已达 %d 分钟，赏金危险解除后立刻跳服"] = "Server stay reached %d min, hopping as soon as the bounty risk clears",
-    ["自动瞬步"] = "Auto Soru",
-    ["重力F传送"] = "Gravity F Teleport",
-    ["果实是重力时，目标超过 1000 格就用 F 直接传送过去并立刻取消飞行"] = "With Gravity fruit, uses F to teleport to targets over 1000 studs away, then cancels the flight",
-    ["自动逃跑"] = "Auto Flee",
-    ["逃跑血量阈值(%)"] = "Flee HP threshold (%)",
-    ["手持武器类型"] = "Hold Weapon",
-    ["选择阵营"] = "Select Team",
-    ["启用 ESP"] = "Enable ESP",
-    ["显示名称"] = "Show Name",
-    ["显示等级"] = "Show Level",
-    ["显示血量"] = "Show Health",
-    ["显示距离"] = "Show Distance",
-    ["显示 PVP 状态"] = "Show PvP State",
-    ["字体大小"] = "Font Size",
-    ["服务器区域"] = "Server Region",
-    ["跳服人数范围"] = "Hop Player Range",
-    ["只跳到该人数区间的服务器"] = "Only hop to servers within this player range",
-    ["跳服赏金范围"] = "Hop Bounty Range",
-    ["只跳到该赏金以上的服务器"] = "Only hop to servers above this bounty",
-    ["大于3m"] = "> 3M",
-    ["大于5m"] = "> 5M",
-    ["大于10m"] = "> 10M",
-    ["大于15m"] = "> 15M",
-    ["大于25m"] = "> 25M",
-    ["大于35m"] = "> 35M",
-    ["大于50m"] = "> 50M",
-    ["手动跳服"] = "Manual Hop",
-    ["当前服务器 ID"] = "Current Server ID",
-    ["锁定玩家时间"] = "Lock Time",
-    ["执行器不支持 writefile"] = "Executor does not support writefile",
-    ["当前执行器不支持 writefile"] = "This executor does not support writefile",
-    ["当前执行器不支持 readfile"] = "This executor does not support readfile",
-    ["保存配置"] = "Save Config",
-    ["保存配置失败"] = "Save Config Failed",
-    ["序列化失败："] = "Serialize failed: ",
-    [" / 回退也失败："] = " / fallback failed too: ",
-    ["\n（设置不会被保存，请检查执行器权限）"] = "\n(settings will not be saved, check executor permissions)",
-    ["有标签页挂载自动保存失败，这些页面的改动可能不会写盘：\\n"] = "Failed to hook auto save on some tabs, changes there may not be written:\\n",
-    ["[ PVP 开启 ]"] = "[ PVP ON ]",
-    ["；"] = "; ",
-    ["[ PVP 关闭 ]"] = "[ PVP OFF ]",
-    ["已保存到 "] = "Saved to ",
-    ["保存失败："] = "Save failed: ",
-    ["加载配置"] = "Load Config",
-    ["没有找到配置文件"] = "Config file not found",
-    ["读取失败"] = "Read failed",
-    ["配置格式错误"] = "Invalid config format",
-    ["检测到旧版配置，技能蓄力已统一迁移为 "] = "Old config detected, skill charge unified to ",
-    [" 秒"] = " s",
-    ["配置已加载并应用"] = "Config loaded and applied",
-    ["配置保存"] = "Config Save",
-    ["设置变更时自动保存"] = "Auto Save On Change",
-    ["启动时自动加载配置"] = "Auto Load On Start",
-    ["删除配置"] = "Delete Config",
-    ["导出配置到剪切板"] = "Export Config to Clipboard",
-    ["复制成 getgenv().Config = {...}，粘在加载脚本那行前面就能导入"] = "Copies getgenv().Config = {...}; paste it before the loader line to import",
-    ["配置文件已删除"] = "Config file deleted",
-    ["没有可删除的配置"] = "No config to delete",
-    ["脚本已加载"] = "Script loaded",
-    ["WindUI 加载失败：把 windui.lua 放到执行器根目录，或检查网络"] = "WindUI failed to load: put windui.lua in the executor root, or check your network",
-    ["自动保存"] = "Auto Save",
-    ["界面控件缺失："] = "Missing UI widgets: ",
-    ["控件回调异常："] = "Widget callback error: ",
-    ["DC 服务器"] = "DC Server",
-    ["点击复制 DC 链接"] = "Click to Copy DC Link",
-    ["复制成功"] = "Copied",
-    ["已复制 DC 链接"] = "DC link copied",
+-- ═══════════════════════════════════════════════════════════════
+-- Localization: English (default) and Vietnamese, switchable at runtime.
+-- Every UI string is written in English and doubles as its lookup key.
+-- Lang.Vi maps English -> Vietnamese, Lang.En maps Vietnamese -> English,
+-- so any widget text can be re-targeted in either direction on demand.
+-- ═══════════════════════════════════════════════════════════════
+local Lang = {
+    Current = "English",
+    Building = true,
+    Roots = {},
+    Watched = setmetatable({}, { __mode = "k" }),
+    Vi = {},
+    En = {},
 }
 
+do
+    local pairsVi = {
+        ["Water Walk / Water Protection"] = "Đi trên nước / Chống rơi xuống nước",
+        ["Thickens the water plane and protects chase/Soru destinations"] = "Làm dày mặt nước và bảo vệ điểm đến khi truy đuổi hoặc dùng Soru",
+        ["V4 Only"] = "Chỉ khi V4",
+        ["Only cast this category's selected skills while transformed into V4"] = "Chỉ dùng các chiêu đã chọn của mục này khi đang biến hình V4",
+        ["FPS Boost"] = "Tăng FPS",
+        ["Simplifies map and effects with frame-batched processing"] = "Đơn giản hóa bản đồ và hiệu ứng, xử lý theo từng khung hình",
+        ["Restoring visuals; the original flag is unavailable, rejoin to reset it"] = "Đang khôi phục đồ họa; không đọc được giá trị flag gốc, hãy vào lại game để đặt lại",
+        ["Script is already running, do not execute again!"] = "Script đang chạy rồi, đừng chạy lại!",
+        ["Basic"] = "Cơ bản",
+        ["Auto Bounty"] = "Tự động săn thưởng",
+        ["Skill Config"] = "Cấu hình chiêu thức",
+        ["Combat Settings"] = "Cài đặt chiến đấu",
+        ["Server"] = "Máy chủ",
+        ["Settings"] = "Cài đặt",
+        ["Self"] = "Bản thân",
+        ["Left the server"] = "Đã rời máy chủ",
+        ["Character not loaded"] = "Nhân vật chưa tải xong",
+        ["Missing Humanoid/HRP"] = "Thiếu Humanoid/HRP",
+        ["Dead"] = "Đã chết",
+        ["Safe zone, not in combat"] = "Khu an toàn, không giao tranh",
+        ["PvP disabled"] = "PvP đã tắt",
+        ["1v1 arena"] = "Đấu trường 1v1",
+        ["Same team (Marines)"] = "Cùng phe (Hải quân)",
+        ["Level unreadable"] = "Không đọc được cấp độ",
+        ["Level gap > 700"] = "Chênh lệch cấp độ > 700",
+        ["Local character not ready"] = "Nhân vật của bạn chưa sẵn sàng",
+        ["Distance > 30000"] = "Khoảng cách > 30000",
+        ["Lock time reached"] = "Hết thời gian khóa mục tiêu",
+        ["Info panel update error"] = "Lỗi cập nhật bảng thông tin",
+        ["Unknown"] = "Không rõ",
+        ["Bounty"] = "Tiền thưởng",
+        ["Runtime"] = "Thời gian chạy",
+        ["Random"] = "Ngẫu nhiên",
+        ["Server Hop"] = "Chuyển máy chủ",
+        ["No server matched the region filter, retrying later"] = "Không có máy chủ nào khớp bộ lọc khu vực, sẽ thử lại sau",
+        ["Bounty at risk before teleport, aborted: keep ascending"] = "Tiền thưởng đang gặp nguy hiểm trước khi dịch chuyển, đã hủy: tiếp tục bay lên",
+        ["Target appeared before teleport, cancelled"] = "Có mục tiêu xuất hiện trước khi dịch chuyển, đã hủy",
+        ["Bounty at risk: hop blocked, ascending until it clears"] = "Tiền thưởng đang gặp nguy hiểm: chặn chuyển máy chủ, bay lên cho đến khi hết nguy hiểm",
+        ["No target in this server, hopping..."] = "Máy chủ này không có mục tiêu, đang chuyển máy chủ...",
+        ["Bounty became at risk during hop, aborted: keep ascending"] = "Tiền thưởng gặp nguy hiểm khi đang chuyển máy chủ, đã hủy: tiếp tục bay lên",
+        ["Risk cleared, continuing hop"] = "Đã hết nguy hiểm, tiếp tục chuyển máy chủ",
+        ["Target %s no longer valid (%s), switching"] = "Mục tiêu %s không còn hợp lệ (%s), đang đổi mục tiêu",
+        ["Locked %s for %.0f s (limit %d s), switching (that player is skipped for %d s)"] = "Đã khóa %s được %.0f giây (giới hạn %d giây), đổi mục tiêu (bỏ qua người này trong %d giây)",
+        ["Target appeared during hop, aborted and engaging"] = "Có mục tiêu xuất hiện khi đang chuyển máy chủ, đã hủy và lao vào tấn công",
+        ["Main loop error (auto recovered)"] = "Lỗi vòng lặp chính (đã tự phục hồi)",
+        ["Entered a new server, searching for a target"] = "Đã vào máy chủ mới, đang tìm mục tiêu",
+        ["Melee"] = "Cận chiến",
+        ["Sword"] = "Kiếm",
+        ["Fruit"] = "Trái ác quỷ",
+        ["Gun"] = "Súng",
+        ["Fast Attack"] = "Đánh nhanh",
+        ["Fruit M1"] = "M1 Trái ác quỷ",
+        ["Dragonstorm"] = "Pháo rồng (Dragonstorm)",
+        ["Void Fruit M1"] = "M1 Trái Hư Không",
+        ["Combat Assist"] = "Hỗ trợ chiến đấu",
+        ["Auto Enable PvP"] = "Tự động bật PvP",
+        ["Auto Buso"] = "Tự động Haki vũ trang",
+        ["Auto Ken"] = "Tự động Haki quan sát",
+        ["Auto V3"] = "Tự động V3",
+        ["Auto use race V3 ability"] = "Tự động dùng kỹ năng V3 của chủng tộc",
+        ["Max Stay Per Server (s)"] = "Thời gian ở tối đa mỗi máy chủ (giây)",
+        ["Server stay reached %d min, hopping as soon as the bounty risk clears"] = "Đã ở máy chủ này %d phút, sẽ chuyển ngay khi hết nguy hiểm về tiền thưởng",
+        ["Auto Soru"] = "Tự động Soru",
+        ["Gravity F Teleport"] = "Dịch chuyển F của Trọng lực",
+        ["With Gravity fruit, uses F to teleport to targets over 1000 studs away, then cancels the flight"] = "Khi dùng trái Trọng lực, nhấn F để dịch chuyển tới mục tiêu cách xa hơn 1000 studs rồi hủy bay ngay",
+        ["Auto Flee"] = "Tự động bỏ chạy",
+        ["Flee HP threshold (%)"] = "Ngưỡng máu để bỏ chạy (%)",
+        ["Hold Weapon"] = "Vũ khí cầm tay",
+        ["Select Team"] = "Chọn phe",
+        ["Enable ESP"] = "Bật ESP",
+        ["Show Name"] = "Hiện tên",
+        ["Show Level"] = "Hiện cấp độ",
+        ["Show Health"] = "Hiện máu",
+        ["Show Distance"] = "Hiện khoảng cách",
+        ["Show PvP State"] = "Hiện trạng thái PvP",
+        ["Font Size"] = "Cỡ chữ",
+        ["Server Region"] = "Khu vực máy chủ",
+        ["Hop Player Range"] = "Số người khi chuyển máy chủ",
+        ["Only hop to servers within this player range"] = "Chỉ chuyển tới máy chủ có số người trong khoảng này",
+        ["Hop Bounty Range"] = "Mức thưởng khi chuyển máy chủ",
+        ["Only hop to servers above this bounty"] = "Chỉ chuyển tới máy chủ có tiền thưởng cao hơn mức này",
+        ["Manual Hop"] = "Chuyển máy chủ thủ công",
+        ["Current Server ID"] = "ID máy chủ hiện tại",
+        ["Lock Time"] = "Thời gian khóa mục tiêu",
+        ["Executor does not support writefile"] = "Executor không hỗ trợ writefile",
+        ["This executor does not support writefile"] = "Executor này không hỗ trợ writefile",
+        ["This executor does not support readfile"] = "Executor này không hỗ trợ readfile",
+        ["Save Config"] = "Lưu cấu hình",
+        ["Save Config Failed"] = "Lưu cấu hình thất bại",
+        ["Serialize failed: "] = "Tuần tự hóa thất bại: ",
+        [" / fallback failed too: "] = " / phương án dự phòng cũng thất bại: ",
+        ["[ PVP ON ]"] = "[ PVP BẬT ]",
+        ["[ PVP OFF ]"] = "[ PVP TẮT ]",
+        ["Saved to "] = "Đã lưu vào ",
+        ["Save failed: "] = "Lưu thất bại: ",
+        ["Load Config"] = "Tải cấu hình",
+        ["Config file not found"] = "Không tìm thấy tệp cấu hình",
+        ["Read failed"] = "Đọc thất bại",
+        ["Invalid config format"] = "Định dạng cấu hình không hợp lệ",
+        ["Old config detected, skill charge unified to "] = "Phát hiện cấu hình cũ, thời gian nạp chiêu đã được đồng bộ thành ",
+        ["Config loaded and applied"] = "Đã tải và áp dụng cấu hình",
+        ["Config Save"] = "Lưu trữ cấu hình",
+        ["Auto Save On Change"] = "Tự động lưu khi thay đổi",
+        ["Auto Load On Start"] = "Tự động tải khi khởi động",
+        ["Delete Config"] = "Xóa cấu hình",
+        ["Export Config to Clipboard"] = "Xuất cấu hình ra bộ nhớ tạm",
+        ["Copies getgenv().Config = {...}; paste it before the loader line to import"] = "Sao chép dưới dạng getgenv().Config = {...}; dán trước dòng loader để nhập cấu hình",
+        ["Config file deleted"] = "Đã xóa tệp cấu hình",
+        ["No config to delete"] = "Không có cấu hình để xóa",
+        ["Script loaded"] = "Script đã tải xong",
+        ["Auto Save"] = "Tự động lưu",
+        ["Missing UI widgets: "] = "Thiếu thành phần giao diện: ",
+        ["Widget callback error: "] = "Lỗi callback của thành phần: ",
+        ["Join our Discord server"] = "Hãy tham gia máy chủ Discord của chúng tôi",
+        ["Copy Discord Invite Link"] = "Sao chép liên kết mời Discord",
+        ["Discord link copied"] = "Đã sao chép liên kết Discord",
+        ["DC Server"] = "Máy chủ DC",
+        ["Click to Copy DC Link"] = "Nhấn để sao chép liên kết DC",
+        ["Copied"] = "Đã sao chép",
+        ["DC link copied"] = "Đã sao chép liên kết DC",
+        ["Language"] = "Ngôn ngữ",
+        ["Choose the interface language; the change applies instantly"] = "Chọn ngôn ngữ giao diện; thay đổi có hiệu lực ngay lập tức",
+        ["English"] = "Tiếng Anh",
+        ["Vietnamese"] = "Tiếng Việt",
+        ["General"] = "Chung",
+        ["Interface language updated"] = "Đã cập nhật ngôn ngữ giao diện",
+        ["Premium UI Library"] = "Thư viện giao diện cao cấp",
+        ["Lv. "] = "Cấp ",
+        ["HP: "] = "Máu: ",
+        ["Run"] = "Chạy",
+        ["Copy"] = "Sao chép",
+    }
+    local function register(en, vi)
+        Lang.Vi[en] = vi
+        if vi ~= en then Lang.En[vi] = en end
+    end
+    for en, vi in pairs(pairsVi) do register(en, vi) end
+
+    -- Titles assembled from a weapon category plus a suffix keep natural word order.
+    local categories = { "Melee", "Sword", "Fruit", "Gun" }
+    local chargeKeys = { "Z", "X", "C", "V", "F" }
+    for _, cat in ipairs(categories) do
+        local catVi = Lang.Vi[cat]
+        register(cat .. " Skills", "Kỹ năng " .. catVi)
+        register(cat .. " · V4 Only", catVi .. " · Chỉ khi V4")
+        for _, key in ipairs(chargeKeys) do
+            register(cat .. " " .. key .. " Charge", catVi .. " " .. key .. " · Nạp lực")
+        end
+    end
+end
+
+Lang.TextClasses = { TextLabel = true, TextButton = true, TextBox = true }
+
+-- Resolve free-form input ("Tiếng Việt", "vi", "english", ...) to a canonical language name.
+function Lang.Normalize(choice)
+    local text = tostring(choice or "")
+    text = Lang.En[text] or text
+    local key = string.lower(text)
+    if key == "vietnamese" or key == "vi" or key == "vn" or key == "vie" then
+        return "Vietnamese"
+    end
+    return "English"
+end
+
+-- Turn a displayed (possibly Vietnamese) label back into its English source text.
+function Lang.ToCanonical(text)
+    text = tostring(text or "")
+    return Lang.En[text] or text
+end
+
+-- Runtime translation for strings produced by the script itself.
+function Lang.Translate(text)
+    if Lang.Building or Lang.Current ~= "Vietnamese" then return text end
+    return Lang.Vi[text] or text
+end
+
+-- Translate a piece of widget text toward the requested language (whole string, or line by line).
+function Lang.Convert(text, language)
+    local map = language == "Vietnamese" and Lang.Vi or Lang.En
+    local direct = map[text]
+    if direct then return direct end
+    if string.find(text, "\n", 1, true) then
+        local out, changed = {}, false
+        for line in string.gmatch(text .. "\n", "(.-)\n") do
+            local hit = map[line]
+            if hit then changed = true end
+            out[#out + 1] = hit or line
+        end
+        if changed then return table.concat(out, "\n") end
+    end
+    return text
+end
+
+function Lang.RetextProperty(inst, prop)
+    local ok, current = pcall(function() return inst[prop] end)
+    if not ok or type(current) ~= "string" or current == "" then return end
+    local converted = Lang.Convert(current, Lang.Current)
+    if converted ~= current then
+        pcall(function() inst[prop] = converted end)
+    end
+end
+
+function Lang.Retext(inst)
+    if not Lang.TextClasses[inst.ClassName] then return end
+    Lang.RetextProperty(inst, "Text")
+    if inst.ClassName == "TextBox" then Lang.RetextProperty(inst, "PlaceholderText") end
+end
+
+-- Keep one text object in sync with the active language, including text the UI library sets later.
+function Lang.Watch(inst)
+    if Lang.Watched[inst] or not Lang.TextClasses[inst.ClassName] then return end
+    Lang.Watched[inst] = true
+    Lang.Retext(inst)
+    inst:GetPropertyChangedSignal("Text"):Connect(function() Lang.Retext(inst) end)
+    if inst.ClassName == "TextBox" then
+        inst:GetPropertyChangedSignal("PlaceholderText"):Connect(function() Lang.Retext(inst) end)
+    end
+end
+
+function Lang.Track(root)
+    if typeof(root) ~= "Instance" or Lang.Roots[root] then return end
+    Lang.Roots[root] = true
+    for _, descendant in ipairs(root:GetDescendants()) do Lang.Watch(descendant) end
+    root.DescendantAdded:Connect(function(descendant) task.defer(Lang.Watch, descendant) end)
+    root.Destroying:Connect(function() Lang.Roots[root] = nil end)
+end
+
+-- Re-translate every tracked interface right now (no reload needed).
+function Lang.Refresh()
+    for root in pairs(Lang.Roots) do
+        for _, descendant in ipairs(root:GetDescendants()) do
+            Lang.Retext(descendant)
+        end
+    end
+end
+
+-- Switch the active language and refresh the visible interface. Returns the canonical name.
+function Lang.Apply(choice)
+    local picked = Lang.Normalize(choice)
+    Lang.Current = picked
+    Lang.Refresh()
+    return picked
+end
+
+function Lang.GuiContainers()
+    local list = {}
+    pcall(function() if type(gethui) == "function" then list[#list + 1] = gethui() end end)
+    pcall(function() list[#list + 1] = game:GetService("CoreGui") end)
+    pcall(function()
+        local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+        if pg then list[#list + 1] = pg end
+    end)
+    return list
+end
+
+function Lang.SnapshotGuis()
+    local seen = setmetatable({}, { __mode = "k" })
+    for _, box in ipairs(Lang.GuiContainers()) do
+        for _, child in ipairs(box:GetChildren()) do seen[child] = true end
+    end
+    return seen
+end
+
+function Lang.HoldsText(root, wanted)
+    for _, descendant in ipairs(root:GetDescendants()) do
+        if Lang.TextClasses[descendant.ClassName] and descendant.Text == wanted then return true end
+    end
+    return false
+end
+
+-- Find the ScreenGui the UI library created (anything new since the snapshot that holds the
+-- window title), so only our own interface is ever retranslated, never the game's.
+function Lang.AdoptWindow(before, windowTitle, hints)
+    local adopted = false
+    local fallback = {}
+    local containers = Lang.GuiContainers()
+    for index, box in ipairs(containers) do
+        for _, child in ipairs(box:GetChildren()) do
+            if child:IsA("ScreenGui") and not before[child] then
+                if Lang.HoldsText(child, windowTitle) then
+                    Lang.Track(child)
+                    adopted = true
+                elseif box ~= containers[#containers] or #containers == 1 then
+                    fallback[#fallback + 1] = child
+                end
+            end
+        end
+    end
+    for _, hint in ipairs(hints or {}) do
+        if type(hint) == "table" then
+            for _, field in ipairs({ "ScreenGui", "Gui", "Root", "Main", "Holder" }) do
+                local ok, inst = pcall(function() return hint[field] end)
+                if ok and typeof(inst) == "Instance" then
+                    local gui = inst:IsA("ScreenGui") and inst or inst:FindFirstAncestorOfClass("ScreenGui")
+                    if gui then
+                        Lang.Track(gui)
+                        adopted = true
+                    end
+                end
+            end
+        end
+    end
+    if not adopted then
+        for _, gui in ipairs(fallback) do Lang.Track(gui) end
+    end
+end
+
 local function T(text)
-    if not LangEnglish then return text end
-    return LangMap[text] or text
+    return Lang.Translate(text)
 end
 
 if getgenv and getgenv().AutoBountyMainLoaded and getgenv().AutoBountyMainReady then
@@ -201,6 +378,8 @@ local InjectedConfig = (function()
     return cfg
 end)()
 
+Lang.Snapshot = Lang.SnapshotGuis()
+
 local Library = loadstring(game:HttpGet(
     "https://raw.githubusercontent.com/ThienbaoSylphin/UI/refs/heads/main/AuraUI.lua"
 ))()
@@ -220,6 +399,7 @@ local Window = Library:CreateWindow({
     Theme = "Luxury White",
     ToggleKey = Enum.KeyCode.RightShift
 })
+Lang.AdoptWindow(Lang.Snapshot, "SylPhin | PVP", { Library, Window })
 
 local UI = {}
 
@@ -393,12 +573,12 @@ end
 
 local Tabs = {
     Discord = CreateCompatTab("Discord", "sparkles", Color3.fromRGB(155, 81, 224), "Discord"),
-    Bounty = CreateCompatTab(T("自动赏金"), "layers", Color3.fromRGB(56, 152, 236), T("自动赏金")),
-    Skills = CreateCompatTab(T("技能配置"), "sliders", Color3.fromRGB(234, 140, 21), T("技能配置")),
-    Attacks = CreateCompatTab(T("战斗设置"), "shield", Color3.fromRGB(46, 184, 92), T("战斗设置")),
+    Bounty = CreateCompatTab(T("Auto Bounty"), "layers", Color3.fromRGB(56, 152, 236), T("Auto Bounty")),
+    Skills = CreateCompatTab(T("Skill Config"), "sliders", Color3.fromRGB(234, 140, 21), T("Skill Config")),
+    Attacks = CreateCompatTab(T("Combat Settings"), "shield", Color3.fromRGB(46, 184, 92), T("Combat Settings")),
     ESP = CreateCompatTab("ESP", "eye", Color3.fromRGB(56, 152, 236), "ESP"),
-    Server = CreateCompatTab(T("服务器"), "clock", Color3.fromRGB(234, 140, 21), T("服务器")),
-    Settings = CreateCompatTab(T("设置"), "settings", Color3.fromRGB(155, 81, 224), T("设置")),
+    Server = CreateCompatTab(T("Server"), "clock", Color3.fromRGB(234, 140, 21), T("Server")),
+    Settings = CreateCompatTab(T("Settings"), "settings", Color3.fromRGB(155, 81, 224), T("Settings")),
 }
 
 local AutoSaveStatus = { Tabs = 0, Wrapped = 0, Buttons = 0, Failed = {} }
@@ -418,7 +598,7 @@ local function WrapTabForAutoSave(tab)
                         local results = table.pack(pcall(userCallback, ...))
                         local ok, err = results[1], results[2]
                         if not ok then
-                            LastCaughtError = T("控件回调异常：") .. tostring(err)
+                            LastCaughtError = T("Widget callback error: ") .. tostring(err)
                         end
                         if not ConfigLoading and SaveConfig then
                             SaveConfig(true)
@@ -504,13 +684,22 @@ local Settings = {
     HoldWeapon = "Melee",
     ServerRegion = "Singapore",
     HopPlayerRange = "1-12",
-    HopBountyRange = T("大于3m"),
+    HopBountyRange = "> 3M",
     AutoLoadConfig = true,
     AutoSaveConfig = true,
     SelectTeam = "Pirates",
     MaxStaySeconds = 360,
+    Language = "English",
     ConfigVersion = 2
 }
+
+do
+    local env = getgenv and getgenv()
+    local requested = type(env) == "table" and (env.Language or env.language) or nil
+    if type(requested) == "string" and requested ~= "" then
+        Settings.Language = Lang.Normalize(requested)
+    end
+end
 
 local INTERNAL_CONFIG_KEYS = {
     BountyBase = true,
@@ -529,6 +718,20 @@ local OBSOLETE_CONFIG_KEYS = {
 
 local function IsSkippedConfigKey(key)
     return INTERNAL_CONFIG_KEYS[key] or OBSOLETE_CONFIG_KEYS[key]
+end
+
+-- Dropdown settings are always stored as canonical English values, whatever language is shown.
+local function NormalizeChoiceSettings()
+    Settings.Language = Lang.Apply(Settings.Language)
+
+    local regions = { Random = true, Oregon = true, Florida = true, Texas = true, California = true,
+        ["Hong Kong"] = true, Germany = true, Brazil = true, Singapore = true }
+    local region = Lang.ToCanonical(Settings.ServerRegion)
+    Settings.ServerRegion = regions[region] and region or "Random"
+
+    local digits = tonumber(tostring(Settings.HopBountyRange or ""):match("(%d+)"))
+    local allowed = { [3] = true, [5] = true, [10] = true, [15] = true, [25] = true, [35] = true, [50] = true }
+    Settings.HopBountyRange = (digits and allowed[digits]) and ("> " .. digits .. "M") or "> 3M"
 end
 
 local function ApplyConfigTable(data)
@@ -554,6 +757,7 @@ local function ApplyConfigTable(data)
             end
         end
     end
+    NormalizeChoiceSettings()
     return true
 end
 
@@ -748,7 +952,7 @@ do
                 if self.FlagOriginal and type(setfflag) == "function" then
                     if pcall(setfflag, self.FlagName, self.FlagOriginal) then self.FlagApplied = false end
                 else
-                    warn("[FPS Boost] " .. T("画质正在恢复；flag 原值无法读取，需重进游戏恢复"))
+                    warn("[FPS Boost] " .. T("Restoring visuals; the original flag is unavailable, rejoin to reset it"))
                 end
             end
         end
@@ -1822,12 +2026,12 @@ do
     end)
 
     -- Fallback before the first event (script loaded mid-combat): read the label.
-    -- HUD text is translated ("⚔️战斗中 - 荣誉有风险！⚔️" on zh-cn), so use the English source too.
+    -- The HUD text follows the player's game language, so also check the English source string.
     local Localizer = nil
     task.spawn(function()
         pcall(function() Localizer = require(ReplicatedStorage.Localization.AutoLocalizer) end)
     end)
-    local RISK_WORDS = { "at risk", "风险", "風險", "リスク", "risco", "riesgo" }
+    local RISK_WORDS = { "at risk", "\227\131\170\227\130\185\227\130\175", "risco", "riesgo", "rủi ro" }
     local function LabelHasRisk(label)
         local texts = { label.Text }
         if Localizer and Localizer.getSource then
@@ -2034,8 +2238,8 @@ local function CreateInfoPanel()
         return col
     end
 
-    MakeColumn(1, T("当前赏金"))
-    MakeColumn(2, T("运行时间"))
+    MakeColumn(1, "Bounty")
+    MakeColumn(2, "Runtime")
 
     for i = 1, PANEL_COLUMNS - 1 do
         local divider = Instance.new("Frame")
@@ -2046,6 +2250,7 @@ local function CreateInfoPanel()
         divider.Parent = bar
     end
 
+    Lang.Track(gui)
     return gui, labels
 end
 
@@ -2065,19 +2270,18 @@ task.spawn(function()
                 if not InfoLabels then return end
             end
             local current = GetMyBounty()
-            SetLabelText(InfoLabels[T("当前赏金")], current and FormatNumber(current) or "-")
-            SetLabelText(InfoLabels[T("运行时间")], FormatRunTime(GetRunTime()))
+            SetLabelText(InfoLabels["Bounty"], current and FormatNumber(current) or "-")
+            SetLabelText(InfoLabels["Runtime"], FormatRunTime(GetRunTime()))
         end)
         if not ok then
-            LastCaughtError = T("信息面板更新异常")
+            LastCaughtError = T("Info panel update error")
         end
     end
 end)
 
 local function BuildReExecuteScript()
     GetEarnedBounty()
-    local env = getgenv and getgenv()
-    local lang = type(env) == "table" and (env.Language or env.language) or nil
+    local lang = Settings.Language
     local parts = { "repeat wait() until game:IsLoaded() and game.Players.LocalPlayer", "task.wait(7)", "getgenv().AutoBountyMainLoaded = nil" }
     if type(lang) == "string" and lang ~= "" then
         parts[#parts + 1] = string.format("getgenv().Language = %q", lang)
@@ -2170,7 +2374,7 @@ end
 local function MatchRegion(info)
     if not info then return false end
     local want = tostring(Settings.ServerRegion or "")
-    if want == "" or want == T("随机") or want == "Random" then return true end
+    if want == "" or Lang.ToCanonical(want) == "Random" then return true end
     return tostring(info.Region or ""):lower():find(want:lower(), 1, true) ~= nil
 end
 
@@ -3506,7 +3710,7 @@ task.spawn(function()
         UpdateAimTarget()
         end)
         if not loopOk then
-            LastCaughtError = T("主循环异常（已自动恢复）")
+            LastCaughtError = T("Main loop error (auto recovered)")
         end
     end
 end)
@@ -3736,18 +3940,18 @@ local function UpdateESPText(p, objs, hum, hrp, myHRP)
             parts[#parts + 1] = "<b>" .. p.Name .. "</b>"
         end
         if Settings.ESP_ShowLevel then
-            parts[#parts + 1] = '<font color="#FFFFFF">Lv. ' .. tostring(GetLevel(p) or "???") .. '</font>'
+            parts[#parts + 1] = '<font color="#FFFFFF">' .. T("Lv. ") .. tostring(GetLevel(p) or "???") .. '</font>'
         end
         if Settings.ESP_ShowPVP then
             if IsPVPEnabled(p) then
-                parts[#parts + 1] = '<font color="#00FF88">' .. T("[ PVP 开启 ]") .. '</font>'
+                parts[#parts + 1] = '<font color="#00FF88">' .. T("[ PVP ON ]") .. '</font>'
             else
-                parts[#parts + 1] = '<font color="#FF4D4D">' .. T("[ PVP 关闭 ]") .. '</font>'
+                parts[#parts + 1] = '<font color="#FF4D4D">' .. T("[ PVP OFF ]") .. '</font>'
             end
         end
         local line = ""
         if Settings.ESP_ShowHealth then
-            line = '<font color="#FFFFFF">HP: ' .. math.floor(hum.Health) .. "/" .. math.floor(hum.MaxHealth) .. '</font> '
+            line = '<font color="#FFFFFF">' .. T("HP: ") .. math.floor(hum.Health) .. "/" .. math.floor(hum.MaxHealth) .. '</font> '
         end
         if Settings.ESP_ShowDistance and myHRP then
             line = line .. '<font color="#FFFFFF">[' .. math.floor((myHRP.Position - hrp.Position).Magnitude) .. 'm]</font>'
@@ -3815,7 +4019,7 @@ Players.PlayerRemoving:Connect(function(p)
 end)
 
 UI["AutoBounty"] = Tabs.Bounty:Toggle({
-    Title = T("自动赏金"),
+    Title = T("Auto Bounty"),
     Desc = "",
     Value = Settings.AutoBounty,
     Callback = function(value)
@@ -3844,7 +4048,7 @@ local function AddSkillConfig(weaponTip, title, defaultSkills, idxPrefix)
     local keys = WeaponSkillKeys[weaponTip]
     Tabs.Skills:Section({ Title = title })
     UI[idxPrefix .. "Skills"] = Tabs.Skills:Dropdown({
-        Title = title .. T("技能"),
+        Title = title .. " Skills",
         Values = keys,
         Multi = true,
         AllowNone = true,
@@ -3874,8 +4078,8 @@ local function AddSkillConfig(weaponTip, title, defaultSkills, idxPrefix)
         end
     })
     UI[idxPrefix .. "V4Only"] = Tabs.Skills:Toggle({
-        Title = title .. " · " .. T("V4 后释放"),
-        Desc = T("开启后，本栏所选技能仅在 V4 变身期间释放"),
+        Title = title .. " · V4 Only",
+        Desc = T("Only cast this category's selected skills while transformed into V4"),
         Value = Settings.V4Only[weaponTip],
         Callback = function(value) Settings.V4Only[weaponTip] = value == true end
     })
@@ -3883,7 +4087,7 @@ local function AddSkillConfig(weaponTip, title, defaultSkills, idxPrefix)
     for _, key in ipairs(keys) do
         if holds[key] ~= nil then
             UI[idxPrefix .. "Hold" .. key] = Tabs.Skills:Slider({
-                Title = title .. " " .. key .. T(" 蓄力"),
+                Title = title .. " " .. key .. " Charge",
                 Value = { Min = 0.1, Max = 1, Default = holds[key] },
                 Step = 0.1,
                 IsTextbox = true,
@@ -3895,13 +4099,13 @@ local function AddSkillConfig(weaponTip, title, defaultSkills, idxPrefix)
     end
 end
 
-AddSkillConfig("Melee", T("近战"), { "Z", "X", "C" }, "Melee")
-AddSkillConfig("Sword", T("剑"), { "Z", "X" }, "Sword")
-AddSkillConfig("Blox Fruit", T("果实"), { "X" }, "Fruit")
-AddSkillConfig("Gun", T("枪械"), { "Z", "X" }, "Gun")
+AddSkillConfig("Melee", T("Melee"), { "Z", "X", "C" }, "Melee")
+AddSkillConfig("Sword", T("Sword"), { "Z", "X" }, "Sword")
+AddSkillConfig("Blox Fruit", T("Fruit"), { "X" }, "Fruit")
+AddSkillConfig("Gun", T("Gun"), { "Z", "X" }, "Gun")
 
 UI["FastAttack"] = Tabs.Attacks:Toggle({
-    Title = T("快速攻击"),
+    Title = T("Fast Attack"),
     Value = Settings.FastAttack,
     Callback = function(value)
         Settings.FastAttack = value
@@ -3909,7 +4113,7 @@ UI["FastAttack"] = Tabs.Attacks:Toggle({
 })
 
 UI["FruitM1"] = Tabs.Attacks:Toggle({
-    Title = T("果实m1攻击"),
+    Title = T("Fruit M1"),
     Value = false,
     Callback = function(value)
         Settings.FruitM1 = value
@@ -3917,7 +4121,7 @@ UI["FruitM1"] = Tabs.Attacks:Toggle({
 })
 
 UI["Dragonstorm"] = Tabs.Attacks:Toggle({
-    Title = T("龙炮攻击"),
+    Title = T("Dragonstorm"),
     Value = false,
     Callback = function(value)
         Settings.Dragonstorm = value
@@ -3925,17 +4129,17 @@ UI["Dragonstorm"] = Tabs.Attacks:Toggle({
 })
 
 UI["VoidFruitM1"] = Tabs.Attacks:Toggle({
-    Title = T("虚空果实m1"),
+    Title = T("Void Fruit M1"),
     Value = false,
     Callback = function(value)
         Settings.VoidFruitM1 = value
     end
 })
 
-AddSeparator(Tabs.Attacks, T("战斗辅助"))
+AddSeparator(Tabs.Attacks, T("Combat Assist"))
 
 UI["AutoEnablePVP"] = Tabs.Attacks:Toggle({
-    Title = T("自动开启 PVP"),
+    Title = T("Auto Enable PvP"),
     Value = Settings.AutoEnablePVP,
     Callback = function(v)
         Settings.AutoEnablePVP = v
@@ -3943,7 +4147,7 @@ UI["AutoEnablePVP"] = Tabs.Attacks:Toggle({
 })
 
 UI["AutoHaki"] = Tabs.Attacks:Toggle({
-    Title = T("自动武装色"),
+    Title = T("Auto Buso"),
     Desc = "",
     Value = Settings.AutoHaki,
     Callback = function(v)
@@ -3952,7 +4156,7 @@ UI["AutoHaki"] = Tabs.Attacks:Toggle({
 })
 
 UI["AutoKen"] = Tabs.Attacks:Toggle({
-    Title = T("自动见闻色"),
+    Title = T("Auto Ken"),
     Desc = "",
     Value = Settings.AutoKen,
     Callback = function(v)
@@ -3961,8 +4165,8 @@ UI["AutoKen"] = Tabs.Attacks:Toggle({
 })
 
 UI["AutoV3"] = Tabs.Attacks:Toggle({
-    Title = T("自动 V3"),
-    Desc = T("自动使用种族 V3 技能"),
+    Title = T("Auto V3"),
+    Desc = T("Auto use race V3 ability"),
     Value = Settings.AutoV3,
     Callback = function(v)
         Settings.AutoV3 = v
@@ -3970,7 +4174,7 @@ UI["AutoV3"] = Tabs.Attacks:Toggle({
 })
 
 UI["AutoSoru"] = Tabs.Attacks:Toggle({
-    Title = T("自动瞬步"),
+    Title = T("Auto Soru"),
     Desc = "",
     Value = Settings.AutoSoru,
     Callback = function(v)
@@ -3979,8 +4183,8 @@ UI["AutoSoru"] = Tabs.Attacks:Toggle({
 })
 
 UI["GravityTP"] = Tabs.Attacks:Toggle({
-    Title = T("重力F传送"),
-    Desc = T("果实是重力时，目标超过 1000 格就用 F 直接传送过去并立刻取消飞行"),
+    Title = T("Gravity F Teleport"),
+    Desc = T("With Gravity fruit, uses F to teleport to targets over 1000 studs away, then cancels the flight"),
     Value = Settings.GravityTP,
     Callback = function(v)
         Settings.GravityTP = v
@@ -3988,7 +4192,7 @@ UI["GravityTP"] = Tabs.Attacks:Toggle({
 })
 
 UI["AutoFlee"] = Tabs.Attacks:Toggle({
-    Title = T("自动逃跑"),
+    Title = T("Auto Flee"),
     Desc = "",
     Value = Settings.AutoFlee,
     Callback = function(v)
@@ -3997,7 +4201,7 @@ UI["AutoFlee"] = Tabs.Attacks:Toggle({
 })
 
 UI["AutoFleeHP"] = Tabs.Attacks:Slider({
-    Title = T("逃跑血量阈值(%)"),
+    Title = T("Flee HP threshold (%)"),
     Value = { Min = 1, Max = 100, Default = Settings.AutoFleeHP },
     Step = 1,
     IsTextbox = true,
@@ -4007,7 +4211,7 @@ UI["AutoFleeHP"] = Tabs.Attacks:Slider({
 })
 
 UI["ESP"] = Tabs.ESP:Toggle({
-    Title = T("启用 ESP"),
+    Title = T("Enable ESP"),
     Value = Settings.ESP,
     Callback = function(v)
         Settings.ESP = v
@@ -4018,37 +4222,37 @@ UI["ESP"] = Tabs.ESP:Toggle({
 })
 
 UI["ESP_ShowName"] = Tabs.ESP:Toggle({
-    Title = T("显示名称"),
+    Title = T("Show Name"),
     Value = Settings.ESP_ShowName,
     Callback = function(v) Settings.ESP_ShowName = v end
 })
 
 UI["ESP_ShowLevel"] = Tabs.ESP:Toggle({
-    Title = T("显示等级"),
+    Title = T("Show Level"),
     Value = Settings.ESP_ShowLevel,
     Callback = function(v) Settings.ESP_ShowLevel = v end
 })
 
 UI["ESP_ShowHealth"] = Tabs.ESP:Toggle({
-    Title = T("显示血量"),
+    Title = T("Show Health"),
     Value = Settings.ESP_ShowHealth,
     Callback = function(v) Settings.ESP_ShowHealth = v end
 })
 
 UI["ESP_ShowDistance"] = Tabs.ESP:Toggle({
-    Title = T("显示距离"),
+    Title = T("Show Distance"),
     Value = Settings.ESP_ShowDistance,
     Callback = function(v) Settings.ESP_ShowDistance = v end
 })
 
 UI["ESP_ShowPVP"] = Tabs.ESP:Toggle({
-    Title = T("显示 PVP 状态"),
+    Title = T("Show PvP State"),
     Value = Settings.ESP_ShowPVP,
     Callback = function(v) Settings.ESP_ShowPVP = v end
 })
 
 UI["ESP_FontSize"] = Tabs.ESP:Slider({
-    Title = T("字体大小"),
+    Title = T("Font Size"),
     Value = { Min = 8, Max = 28, Default = Settings.ESP_FontSize },
     Step = 1,
     IsTextbox = true,
@@ -4056,17 +4260,17 @@ UI["ESP_FontSize"] = Tabs.ESP:Slider({
 })
 
 UI["ServerRegion"] = Tabs.Server:Dropdown({
-    Title = T("服务器区域"),
+    Title = T("Server Region"),
     Desc = "",
-    Values = { T("随机"), "Oregon", "Florida", "Texas", "California", "Hong Kong", "Germany", "Brazil", "Singapore" },
+    Values = { "Random", "Oregon", "Florida", "Texas", "California", "Hong Kong", "Germany", "Brazil", "Singapore" },
     Multi = false,
     Value = Settings.ServerRegion,
     Callback = function(v) Settings.ServerRegion = v end
 })
 
 UI["HopPlayerRange"] = Tabs.Server:Dropdown({
-    Title = T("跳服人数范围"),
-    Desc = T("只跳到该人数区间的服务器"),
+    Title = T("Hop Player Range"),
+    Desc = T("Only hop to servers within this player range"),
     Values = { "1-12", "3-12", "5-12", "7-12", "9-12" },
     Multi = false,
     Value = Settings.HopPlayerRange,
@@ -4077,9 +4281,9 @@ UI["HopPlayerRange"] = Tabs.Server:Dropdown({
 })
 
 UI["HopBountyRange"] = Tabs.Server:Dropdown({
-    Title = T("跳服赏金范围"),
-    Desc = T("只跳到该赏金以上的服务器"),
-    Values = { T("大于3m"), T("大于5m"), T("大于10m"), T("大于15m"), T("大于25m"), T("大于35m"), T("大于50m") },
+    Title = T("Hop Bounty Range"),
+    Desc = T("Only hop to servers above this bounty"),
+    Values = { "> 3M", "> 5M", "> 10M", "> 15M", "> 25M", "> 35M", "> 50M" },
     Multi = false,
     Value = Settings.HopBountyRange,
     Callback = function(v)
@@ -4089,7 +4293,7 @@ UI["HopBountyRange"] = Tabs.Server:Dropdown({
 })
 
 Tabs.Server:Button({
-    Title = T("手动跳服"),
+    Title = T("Manual Hop"),
     Desc = "",
     Callback = function()
         HopPhase = "idle"
@@ -4099,12 +4303,12 @@ Tabs.Server:Button({
 })
 
 Tabs.Server:Section({
-    Title = T("当前服务器 ID"),
+    Title = T("Current Server ID"),
     Desc = game.JobId
 })
 
 UI["MaxStaySeconds"] = Tabs.Server:Slider({
-    Title = T("单服最长停留(秒)"),
+    Title = T("Max Stay Per Server (s)"),
     Desc = "",
     Value = { Min = 60, Max = 1800, Default = Settings.MaxStaySeconds },
     Step = 30,
@@ -4115,7 +4319,7 @@ UI["MaxStaySeconds"] = Tabs.Server:Slider({
 })
 
 UI["LockTimeBounty"] = Tabs.Bounty:Slider({
-    Title = T("锁定玩家时间"),
+    Title = T("Lock Time"),
     Desc = "",
     Value = { Min = 60, Max = 150, Default = Settings.LockTime },
     Step = 1,
@@ -4126,7 +4330,7 @@ UI["LockTimeBounty"] = Tabs.Bounty:Slider({
 })
 
 UI["HoldWeapon"] = Tabs.Bounty:Dropdown({
-    Title = T("手持武器类型"),
+    Title = T("Hold Weapon"),
     Desc = "",
     Values = { "Melee", "Sword", "Blox Fruit", "Gun" },
     Multi = false,
@@ -4135,7 +4339,7 @@ UI["HoldWeapon"] = Tabs.Bounty:Dropdown({
 })
 
 UI["SelectTeam"] = Tabs.Bounty:Dropdown({
-    Title = T("选择阵营"),
+    Title = T("Select Team"),
     Desc = "",
     Values = { "Pirates", "Marines" },
     Multi = false,
@@ -4223,6 +4427,7 @@ local SYNC_ITEMS = {
     { "HopBountyRange", "dropdown", function() return Settings.HopBountyRange end },
     { "LockTimeBounty", "value", function() return Settings.LockTime end },
     { "MaxStaySeconds", "value", function() return Settings.MaxStaySeconds end },
+    { "Language", "dropdown", function() return Settings.Language end },
     { "AutoLoadConfig", "toggle", function() return Settings.AutoLoadConfig end },
     { "AutoSaveConfig", "toggle", function() return Settings.AutoSaveConfig end }
 }
@@ -4275,10 +4480,10 @@ local LastSaveOk = false
 
 function SaveConfig(silent)
     if type(writefile) ~= "function" then
-        LastSaveError = T("执行器不支持 writefile")
+        LastSaveError = T("Executor does not support writefile")
         LastSaveOk = false
         if not silent then
-            Library:Notify({ Type = "Error", Title = T("保存配置失败"), Content = LastSaveError, Duration = 4 })
+            Library:Notify({ Type = "Error", Title = T("Save Config Failed"), Content = LastSaveError, Duration = 4 })
         end
         return false
     end
@@ -4288,10 +4493,10 @@ function SaveConfig(silent)
     end
     local ok, encoded = pcall(function() return HttpService:JSONEncode(Settings) end)
     if not ok then
-        LastSaveError = T("序列化失败：") .. tostring(encoded)
+        LastSaveError = T("Serialize failed: ") .. tostring(encoded)
         LastSaveOk = false
         if not silent then
-            Library:Notify({ Type = "Error", Title = T("保存配置失败"), Content = LastSaveError, Duration = 4 })
+            Library:Notify({ Type = "Error", Title = T("Save Config Failed"), Content = LastSaveError, Duration = 4 })
         end
         return false
     end
@@ -4303,7 +4508,7 @@ function SaveConfig(silent)
             CONFIG_FILE = CONFIG_FALLBACK_FILE
             ok2, err = true, nil
         else
-            err = tostring(err) .. T(" / 回退也失败：") .. tostring(err3)
+            err = tostring(err) .. T(" / fallback failed too: ") .. tostring(err3)
         end
     end
 
@@ -4311,13 +4516,13 @@ function SaveConfig(silent)
         LastSaveError = nil
         LastSaveOk = true
         if not silent then
-            Library:Notify({ Type = "Success", Title = T("保存配置"), Content = T("已保存到 ") .. CONFIG_FILE, Duration = 3 })
+            Library:Notify({ Type = "Success", Title = T("Save Config"), Content = T("Saved to ") .. CONFIG_FILE, Duration = 3 })
         end
     else
         LastSaveError = tostring(err)
         LastSaveOk = false
         if not silent then
-            Library:Notify({ Type = "Error", Title = T("保存配置失败"), Content = T("保存失败：") .. LastSaveError, Duration = 4 })
+            Library:Notify({ Type = "Error", Title = T("Save Config Failed"), Content = T("Save failed: ") .. LastSaveError, Duration = 4 })
         end
     end
 
@@ -4327,7 +4532,7 @@ end
 local function LoadConfig(silent)
     if type(isfile) ~= "function" or type(readfile) ~= "function" then
         if not silent then
-            Library:Notify({ Type = "Error", Title = T("加载配置"), Content = T("当前执行器不支持 readfile"), Duration = 4 })
+            Library:Notify({ Type = "Error", Title = T("Load Config"), Content = T("This executor does not support readfile"), Duration = 4 })
         end
         return false
     end
@@ -4339,7 +4544,7 @@ local function LoadConfig(silent)
             source = LEGACY_CONFIG_FILE
         else
             if not silent then
-                Library:Notify({ Type = "Warning", Title = T("加载配置"), Content = T("没有找到配置文件"), Duration = 3 })
+                Library:Notify({ Type = "Warning", Title = T("Load Config"), Content = T("Config file not found"), Duration = 3 })
             end
             return false
         end
@@ -4347,14 +4552,14 @@ local function LoadConfig(silent)
     local ok, raw = pcall(readfile, source)
     if not ok or type(raw) ~= "string" or raw == "" then
         if not silent then
-            Library:Notify({ Type = "Error", Title = T("加载配置"), Content = T("读取失败"), Duration = 3 })
+            Library:Notify({ Type = "Error", Title = T("Load Config"), Content = T("Read failed"), Duration = 3 })
         end
         return false
     end
     local ok2, data = pcall(function() return HttpService:JSONDecode(raw) end)
     if not ok2 or type(data) ~= "table" then
         if not silent then
-            Library:Notify({ Type = "Error", Title = T("加载配置"), Content = T("配置格式错误"), Duration = 3 })
+            Library:Notify({ Type = "Error", Title = T("Load Config"), Content = T("Invalid config format"), Duration = 3 })
         end
         return false
     end
@@ -4380,14 +4585,36 @@ local function LoadConfig(silent)
         SaveConfig(true)
     end
     if not silent then
-        Library:Notify({ Type = "Success", Title = T("加载配置"), Content = T("配置已加载并应用"), Duration = 3 })
+        Library:Notify({ Type = "Success", Title = T("Load Config"), Content = T("Config loaded and applied"), Duration = 3 })
     end
     return true
 end
 
+AddSeparator(Tabs.Settings, T("Language"))
+
+UI["Language"] = Tabs.Settings:Dropdown({
+    Title = T("Language"),
+    Desc = T("Choose the interface language; the change applies instantly"),
+    Values = { "English", "Vietnamese" },
+    Multi = false,
+    Value = Settings.Language,
+    AutoSave = false,
+    Callback = function(choice)
+        local previous = Lang.Current
+        Settings.Language = Lang.Apply(choice)
+        if ConfigLoading then return end
+        if Settings.AutoSaveConfig then SaveConfig(true) end
+        if Settings.Language ~= previous then
+            Library:Notify({ Type = "Success", Title = T("Language"), Content = T("Interface language updated"), Duration = 3 })
+        end
+    end
+})
+
+AddSeparator(Tabs.Settings, T("General"))
+
 UI["WaterWalk"] = Tabs.Settings:Toggle({
-    Title = T("水上行走 / 防落水"),
-    Desc = T("加厚水面，并保护追人及瞬步落点"),
+    Title = T("Water Walk / Water Protection"),
+    Desc = T("Thickens the water plane and protects chase/Soru destinations"),
     Value = Settings.WaterWalk,
     Callback = function(value)
         Settings.WaterWalk = value == true
@@ -4396,8 +4623,8 @@ UI["WaterWalk"] = Tabs.Settings:Toggle({
 })
 
 UI["FPSBoost"] = Tabs.Settings:Toggle({
-    Title = T("性能优化"),
-    Desc = T("简化地图与特效，分帧处理"),
+    Title = T("FPS Boost"),
+    Desc = T("Simplifies map and effects with frame-batched processing"),
     Value = Settings.FPSBoost,
     Callback = function(value)
         Settings.FPSBoost = value == true
@@ -4406,10 +4633,10 @@ UI["FPSBoost"] = Tabs.Settings:Toggle({
 })
 Stay.Performance:SetEnabled(Settings.FPSBoost)
 
-AddSeparator(Tabs.Settings, T("配置保存"))
+AddSeparator(Tabs.Settings, T("Config Save"))
 
 UI["AutoSaveConfig"] = Tabs.Settings:Toggle({
-    Title = T("设置变更时自动保存"),
+    Title = T("Auto Save On Change"),
     Desc = "",
     Value = Settings.AutoSaveConfig,
     Callback = function(v)
@@ -4418,7 +4645,7 @@ UI["AutoSaveConfig"] = Tabs.Settings:Toggle({
 })
 
 UI["AutoLoadConfig"] = Tabs.Settings:Toggle({
-    Title = T("启动时自动加载配置"),
+    Title = T("Auto Load On Start"),
     Desc = "",
     Value = Settings.AutoLoadConfig,
     Callback = function(v)
@@ -4427,7 +4654,7 @@ UI["AutoLoadConfig"] = Tabs.Settings:Toggle({
 })
 
 Tabs.Settings:Button({
-    Title = T("保存配置"),
+    Title = T("Save Config"),
     Callback = function() SaveConfig(false) end
 })
 
@@ -4535,23 +4762,23 @@ local function CopyToClipboard(text)
 end
 
 -- ═══════════════════════════════════════════════════════════════
--- Discord 标签页（排在标签栏最上方）
+-- Discord tab (pinned to the top of the tab bar)
 -- ═══════════════════════════════════════════════════════════════
 local DISCORD_INVITE_URL = "https://discord.gg/rjrhub"
 local DiscordCard = Tabs.Discord:Paragraph({
     Title = "RJR Hub",
-    Desc = T("请加入我们的服务器") .. "\n" .. DISCORD_INVITE_URL,
+    Desc = T("Join our Discord server") .. "\n" .. DISCORD_INVITE_URL,
     Thumbnail = "",
     ThumbnailSize = 120,
     Buttons = {{
-        Title = T("复制 Discord 邀请链接"),
+        Title = T("Copy Discord Invite Link"),
         Callback = function()
             CopyToClipboard(DISCORD_INVITE_URL)
-            Library:Notify({ Type = "Success", Title = "RJR Hub", Content = T("已复制 Discord 链接"), Duration = 3 })
+            Library:Notify({ Type = "Success", Title = "RJR Hub", Content = T("Discord link copied"), Duration = 3 })
         end
     }}
 })
--- 横幅动画: 深色流体 + RJR 字样, 与 main.lua 共用 RJRBanner (只下载一次)
+-- Banner animation: dark fluid background with the hub wordmark; the module is shared with main.lua and downloaded only once
 do
     local thumb = DiscordCard and DiscordCard.UIElements.Thumbnail
     if thumb then
@@ -4577,31 +4804,31 @@ do
 end
 
 Tabs.Settings:Button({
-    Title = T("导出配置到剪切板"),
-    Desc = T("复制成 getgenv().Config = {...}，粘在加载脚本那行前面就能导入"),
+    Title = T("Export Config to Clipboard"),
+    Desc = T("Copies getgenv().Config = {...}; paste it before the loader line to import"),
     AutoSave = false,
     Callback = function()
         local ok = CopyToClipboard(ConfigExport.Text(Settings))
         if ok then
-            Library:Notify({ Type = "Success", Title = T("复制成功"), Content = T("导出配置到剪切板"), Duration = 3 })
+            Library:Notify({ Type = "Success", Title = T("Copied"), Content = T("Export Config to Clipboard"), Duration = 3 })
         end
     end
 })
 
 Tabs.Settings:Button({
-    Title = T("加载配置"),
+    Title = T("Load Config"),
     Callback = function() LoadConfig(false) end
 })
 
 Tabs.Settings:Button({
-    Title = T("删除配置"),
+    Title = T("Delete Config"),
     AutoSave = false,
     Callback = function()
         if type(delfile) == "function" and type(isfile) == "function" and isfile(CONFIG_FILE) then
             pcall(delfile, CONFIG_FILE)
-            Library:Notify({ Type = "Warning", Title = T("删除配置"), Content = T("配置文件已删除"), Duration = 3 })
+            Library:Notify({ Type = "Warning", Title = T("Delete Config"), Content = T("Config file deleted"), Duration = 3 })
         else
-            Library:Notify({ Type = "Info", Title = T("删除配置"), Content = T("没有可删除的配置"), Duration = 3 })
+            Library:Notify({ Type = "Info", Title = T("Delete Config"), Content = T("No config to delete"), Duration = 3 })
         end
     end
 })
@@ -4621,6 +4848,9 @@ task.spawn(function()
         end
     end
 end)
+
+Lang.Building = false
+Lang.Apply(Settings.Language)
 
 Window:SelectTab(Tabs.Bounty.Index)
 
