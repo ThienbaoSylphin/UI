@@ -481,13 +481,21 @@ end
 __AuraModules["Core.Icons"] = function()
     --[[
         AuraUI - Minimalist Icon System
-        Provides zero-dependency vector/procedural chrome icons (always sharp at any DPI)
-        plus support for custom rbxassetid:// assets and clean glyph mappings.
+        Provides zero-dependency vector/procedural chrome & outline navigation icons
+        (always sharp at any DPI) plus semantic accent colors and custom rbxassetid:// support.
     ]]
 
     local Icons = {}
 
-    -- Clean minimalist Unicode/geometric glyphs that render crisply in Gotham/BuilderSans
+    -- Subtle individual accent colors for sidebar navigation icons (Reference Image 2)
+    Icons.Accents = {
+        Blue = Color3.fromRGB(56, 152, 236),    -- General navigation
+        Green = Color3.fromRGB(46, 184, 92),    -- Account-related items
+        Purple = Color3.fromRGB(155, 81, 224),  -- Update / settings / customization items
+        Orange = Color3.fromRGB(234, 140, 21),  -- History / scripts / input items
+    }
+
+    -- Clean minimalist Unicode/geometric glyphs fallback
     Icons.Glyphs = {
         home = "⌂",
         settings = "⚙",
@@ -495,14 +503,14 @@ __AuraModules["Core.Icons"] = function()
         palette = "◈",
         shield = "❖",
         zap = "✦",
-        user = "●",
+        user = "○",
         folder = "▤",
         bell = "◔",
         keyboard = "⌨",
         layers = "◫",
         terminal = ">_",
         sparkles = "✧",
-        star = "★",
+        star = "☆",
         info = "i",
         check = "✓",
         ["check-circle"] = "✓",
@@ -521,7 +529,7 @@ __AuraModules["Core.Icons"] = function()
         cpu = "▣",
         database = "▤",
         globe = "◉",
-        heart = "♥",
+        heart = "♡",
         list = "≡",
         grid = "⊞",
         eye = "◉",
@@ -529,14 +537,14 @@ __AuraModules["Core.Icons"] = function()
         ["plus"] = "+",
         ["minus"] = "−",
         ["edit"] = "✎",
-        ["play"] = "▶",
+        ["play"] = "▷",
         ["music"] = "♪",
         ["award"] = "✦",
         ["flame"] = "◆",
         ["target"] = "◎",
     }
 
-    local function makeStrokeFrame(parent, size, pos, color, rotation)
+    local function makeStrokeFrame(parent, size, pos, color, rotation, zIndex)
         local f = Instance.new("Frame")
         f.AnchorPoint = Vector2.new(0.5, 0.5)
         f.Size = size
@@ -544,11 +552,93 @@ __AuraModules["Core.Icons"] = function()
         f.BackgroundColor3 = color
         f.BorderSizePixel = 0
         f.Rotation = rotation or 0
+        if zIndex then f.ZIndex = zIndex end
         f.Parent = parent
         local c = Instance.new("UICorner")
         c.CornerRadius = UDim.new(1, 0)
         c.Parent = f
         return f
+    end
+
+    local function makeOutlineBox(parent, size, pos, color, radius, thickness, rotation, zIndex)
+        local f = Instance.new("Frame")
+        f.AnchorPoint = Vector2.new(0.5, 0.5)
+        f.Size = size
+        f.Position = pos
+        f.BackgroundTransparency = 1
+        f.BorderSizePixel = 0
+        f.Rotation = rotation or 0
+        if zIndex then f.ZIndex = zIndex end
+        f.Parent = parent
+
+        local c = Instance.new("UICorner")
+        c.CornerRadius = typeof(radius) == "UDim" and radius or UDim.new(0, radius or 3)
+        c.Parent = f
+
+        local s = Instance.new("UIStroke")
+        s.Thickness = thickness or 1.5
+        s.Color = color
+        s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+        s.Parent = f
+
+        return f, s
+    end
+
+    -- Resolves a subtle individual accent color from icon name & tab name
+    function Icons.GetAccentColor(iconInput, tabName, explicitColor)
+        if typeof and typeof(explicitColor) == "Color3" then
+            return explicitColor
+        end
+
+        local iconKey = type(iconInput) == "string" and string.lower(iconInput) or ""
+        local nameKey = type(tabName) == "string" and string.lower(tabName) or ""
+        local combined = iconKey .. " " .. nameKey
+
+        -- Account-related -> Green
+        if string.find(combined, "account", 1, true)
+            or string.find(combined, "user", 1, true)
+            or string.find(combined, "profile", 1, true)
+            or string.find(combined, "auth", 1, true)
+            or string.find(combined, "shield", 1, true)
+            or string.find(combined, "security", 1, true)
+            or string.find(combined, "lock", 1, true)
+        then
+            return Icons.Accents.Green
+        end
+
+        -- Update / Settings / Customization-related -> Purple
+        if string.find(combined, "update", 1, true)
+            or string.find(combined, "log", 1, true)
+            or string.find(combined, "changelog", 1, true)
+            or string.find(combined, "file", 1, true)
+            or string.find(combined, "setting", 1, true)
+            or string.find(combined, "config", 1, true)
+            or string.find(combined, "palette", 1, true)
+            or string.find(combined, "theme", 1, true)
+            or string.find(combined, "appearance", 1, true)
+            or string.find(combined, "bell", 1, true)
+        then
+            return Icons.Accents.Purple
+        end
+
+        -- History / Scripts / Inputs-related -> Orange
+        if string.find(combined, "history", 1, true)
+            or string.find(combined, "recent", 1, true)
+            or string.find(combined, "clock", 1, true)
+            or string.find(combined, "script", 1, true)
+            or string.find(combined, "input", 1, true)
+            or string.find(combined, "slider", 1, true)
+            or string.find(combined, "terminal", 1, true)
+            or string.find(combined, "code", 1, true)
+            or string.find(combined, "folder", 1, true)
+            or string.find(combined, "keyboard", 1, true)
+            or string.find(combined, "zap", 1, true)
+        then
+            return Icons.Accents.Orange
+        end
+
+        -- General navigation -> Blue
+        return Icons.Accents.Blue
     end
 
     -- Renders crisp procedural icons for window chrome & controls
@@ -572,34 +662,17 @@ __AuraModules["Core.Icons"] = function()
         elseif name == "minimize" or name == "minus" then
             table.insert(parts, makeStrokeFrame(holder, UDim2.fromOffset(sizePx - 2, 1.8), UDim2.fromScale(0.5, 0.5), color, 0))
         elseif name == "maximize" then
-            local box = Instance.new("Frame")
-            box.AnchorPoint = Vector2.new(0.5, 0.5)
-            box.Position = UDim2.fromScale(0.5, 0.5)
-            box.Size = UDim2.fromOffset(sizePx - 3, sizePx - 3)
-            box.BackgroundTransparency = 1
-            box.Parent = holder
-            local corner = Instance.new("UICorner")
-            corner.CornerRadius = UDim.new(0, 2)
-            corner.Parent = box
-            local stroke = Instance.new("UIStroke")
-            stroke.Thickness = 1.6
-            stroke.Color = color
-            stroke.Parent = box
+            local _, stroke = makeOutlineBox(holder, UDim2.fromOffset(sizePx - 3, sizePx - 3), UDim2.fromScale(0.5, 0.5), color, 2, 1.6)
             table.insert(parts, stroke)
         elseif name == "search" then
-            local ring = Instance.new("Frame")
-            ring.AnchorPoint = Vector2.new(0.5, 0.5)
-            ring.Position = UDim2.fromScale(0.42, 0.42)
-            ring.Size = UDim2.fromOffset(math.floor(sizePx * 0.62), math.floor(sizePx * 0.62))
-            ring.BackgroundTransparency = 1
-            ring.Parent = holder
-            local rc = Instance.new("UICorner")
-            rc.CornerRadius = UDim.new(1, 0)
-            rc.Parent = ring
-            local rs = Instance.new("UIStroke")
-            rs.Thickness = 1.6
-            rs.Color = color
-            rs.Parent = ring
+            local _, rs = makeOutlineBox(
+                holder,
+                UDim2.fromOffset(math.floor(sizePx * 0.62), math.floor(sizePx * 0.62)),
+                UDim2.fromScale(0.42, 0.42),
+                color,
+                UDim.new(1, 0),
+                1.6
+            )
             table.insert(parts, rs)
             table.insert(parts, makeStrokeFrame(holder, UDim2.fromOffset(math.floor(sizePx * 0.4), 1.7), UDim2.fromScale(0.76, 0.76), color, 45))
         elseif name == "chevron-down" then
@@ -609,7 +682,6 @@ __AuraModules["Core.Icons"] = function()
             table.insert(parts, makeStrokeFrame(holder, UDim2.fromOffset(math.floor(sizePx * 0.42), 2), UDim2.fromScale(0.32, 0.62), color, 45))
             table.insert(parts, makeStrokeFrame(holder, UDim2.fromOffset(math.floor(sizePx * 0.72), 2), UDim2.fromScale(0.62, 0.48), color, -45))
         elseif name == "logo" then
-            -- Bespoke AuraUI Luxury Prism Emblem (layered rotated diamond + inner core)
             local outer = Instance.new("Frame")
             outer.AnchorPoint = Vector2.new(0.5, 0.5)
             outer.Position = UDim2.fromScale(0.5, 0.5)
@@ -641,7 +713,147 @@ __AuraModules["Core.Icons"] = function()
         return holder, parts
     end
 
-    -- Creates either an ImageLabel (for rbxassetid://) or a crisp glyph TextLabel
+    -- Renders minimalist 16px outline vector icons for sidebar navigation items
+    function Icons.CreateOutline(iconInput, parent, color, sizePx, zIndex)
+        sizePx = sizePx or 16
+        color = color or Icons.Accents.Blue
+
+        if type(iconInput) == "string" and (string.find(iconInput, "rbxassetid://", 1, true) or string.find(iconInput, "http", 1, true)) then
+            local img = Instance.new("ImageLabel")
+            img.Name = "Icon"
+            img.BackgroundTransparency = 1
+            img.Size = UDim2.fromOffset(sizePx, sizePx)
+            img.AnchorPoint = Vector2.new(0.5, 0.5)
+            img.Position = UDim2.fromScale(0.5, 0.5)
+            img.Image = iconInput
+            img.ImageColor3 = color
+            img.ScaleType = Enum.ScaleType.Fit
+            if zIndex then img.ZIndex = zIndex end
+            img.Parent = parent
+            return img
+        end
+
+        local key = type(iconInput) == "string" and string.lower(iconInput) or "layers"
+        local holder = Instance.new("Frame")
+        holder.Name = "OutlineIcon_" .. key
+        holder.BackgroundTransparency = 1
+        holder.Size = UDim2.fromOffset(sizePx, sizePx)
+        holder.AnchorPoint = Vector2.new(0.5, 0.5)
+        holder.Position = UDim2.fromScale(0.5, 0.5)
+        if zIndex then holder.ZIndex = zIndex end
+        holder.Parent = parent
+
+        local strokeW = 1.45
+
+        if key == "home" then
+            -- Minimalist house outline: pitched roof + open base + doorway
+            makeStrokeFrame(holder, UDim2.fromOffset(8, strokeW), UDim2.fromScale(0.32, 0.28), color, -36, zIndex)
+            makeStrokeFrame(holder, UDim2.fromOffset(8, strokeW), UDim2.fromScale(0.68, 0.28), color, 36, zIndex)
+            makeStrokeFrame(holder, UDim2.fromOffset(strokeW, 7), UDim2.fromScale(0.20, 0.63), color, 0, zIndex)
+            makeStrokeFrame(holder, UDim2.fromOffset(strokeW, 7), UDim2.fromScale(0.80, 0.63), color, 0, zIndex)
+            makeStrokeFrame(holder, UDim2.fromOffset(10, strokeW), UDim2.fromScale(0.50, 0.85), color, 0, zIndex)
+            makeOutlineBox(holder, UDim2.fromOffset(4, 5), UDim2.fromScale(0.50, 0.72), color, 1, 1.3, 0, zIndex)
+
+        elseif key == "layers" or key == "overview" or key == "grid" then
+            -- Stacked outline layers (matching Reference Image 2 Overview icon)
+            makeOutlineBox(holder, UDim2.fromOffset(9, 6), UDim2.fromScale(0.5, 0.28), color, 2, strokeW, 0, zIndex)
+            makeStrokeFrame(holder, UDim2.fromOffset(6, strokeW), UDim2.fromScale(0.34, 0.59), color, 24, zIndex)
+            makeStrokeFrame(holder, UDim2.fromOffset(6, strokeW), UDim2.fromScale(0.66, 0.59), color, -24, zIndex)
+            makeStrokeFrame(holder, UDim2.fromOffset(6, strokeW), UDim2.fromScale(0.34, 0.80), color, 24, zIndex)
+            makeStrokeFrame(holder, UDim2.fromOffset(6, strokeW), UDim2.fromScale(0.66, 0.80), color, -24, zIndex)
+
+        elseif key == "user" or key == "account" or key == "profile" then
+            -- Head circle + curved shoulder arc (matching Reference Image 2 Account icon)
+            makeOutlineBox(holder, UDim2.fromOffset(6, 6), UDim2.fromScale(0.5, 0.29), color, UDim.new(1, 0), strokeW, 0, zIndex)
+            local shoulderClip = Instance.new("Frame")
+            shoulderClip.BackgroundTransparency = 1
+            shoulderClip.ClipsDescendants = true
+            shoulderClip.AnchorPoint = Vector2.new(0.5, 0)
+            shoulderClip.Position = UDim2.fromScale(0.5, 0.55)
+            shoulderClip.Size = UDim2.fromOffset(14, 7)
+            if zIndex then shoulderClip.ZIndex = zIndex end
+            shoulderClip.Parent = holder
+            makeOutlineBox(shoulderClip, UDim2.fromOffset(11, 10), UDim2.new(0.5, 0, 0, 5), color, UDim.new(1, 0), strokeW, 0, zIndex)
+
+        elseif key == "file" or key == "file-text" or key == "update" or key == "log" then
+            -- Document outline with 2 clean lines (matching Reference Image 2 Update Log icon)
+            makeOutlineBox(holder, UDim2.fromOffset(11, 13), UDim2.fromScale(0.5, 0.5), color, 2, strokeW, 0, zIndex)
+            makeStrokeFrame(holder, UDim2.fromOffset(5, 1.3), UDim2.fromScale(0.5, 0.38), color, 0, zIndex)
+            makeStrokeFrame(holder, UDim2.fromOffset(5, 1.3), UDim2.fromScale(0.5, 0.58), color, 0, zIndex)
+
+        elseif key == "clock" or key == "history" or key == "recent" then
+            -- Clock ring + hands (matching Reference Image 2 Recent Scripts icon)
+            makeOutlineBox(holder, UDim2.fromOffset(13, 13), UDim2.fromScale(0.5, 0.5), color, UDim.new(1, 0), strokeW, 0, zIndex)
+            makeStrokeFrame(holder, UDim2.fromOffset(strokeW, 4), UDim2.fromScale(0.5, 0.39), color, 0, zIndex)
+            makeStrokeFrame(holder, UDim2.fromOffset(3.5, strokeW), UDim2.fromScale(0.59, 0.53), color, 22, zIndex)
+
+        elseif key == "sliders" or key == "inputs" then
+            -- Three minimalist horizontal lines with hollow outline knobs
+            makeStrokeFrame(holder, UDim2.fromOffset(13, 1.3), UDim2.fromScale(0.5, 0.24), color, 0, zIndex)
+            makeStrokeFrame(holder, UDim2.fromOffset(13, 1.3), UDim2.fromScale(0.5, 0.52), color, 0, zIndex)
+            makeStrokeFrame(holder, UDim2.fromOffset(13, 1.3), UDim2.fromScale(0.5, 0.80), color, 0, zIndex)
+            makeOutlineBox(holder, UDim2.fromOffset(4, 4), UDim2.fromScale(0.32, 0.24), color, UDim.new(1, 0), 1.3, 0, zIndex)
+            makeOutlineBox(holder, UDim2.fromOffset(4, 4), UDim2.fromScale(0.68, 0.52), color, UDim.new(1, 0), 1.3, 0, zIndex)
+            makeOutlineBox(holder, UDim2.fromOffset(4, 4), UDim2.fromScale(0.42, 0.80), color, UDim.new(1, 0), 1.3, 0, zIndex)
+
+        elseif key == "settings" or key == "gear" then
+            -- Minimalist outline gear ring + inner circle + 4 cardinal ticks
+            makeOutlineBox(holder, UDim2.fromOffset(11, 11), UDim2.fromScale(0.5, 0.5), color, UDim.new(1, 0), strokeW, 0, zIndex)
+            makeOutlineBox(holder, UDim2.fromOffset(4, 4), UDim2.fromScale(0.5, 0.5), color, UDim.new(1, 0), 1.3, 0, zIndex)
+            makeStrokeFrame(holder, UDim2.fromOffset(1.8, 3), UDim2.fromScale(0.5, 0.10), color, 0, zIndex)
+            makeStrokeFrame(holder, UDim2.fromOffset(1.8, 3), UDim2.fromScale(0.5, 0.90), color, 0, zIndex)
+            makeStrokeFrame(holder, UDim2.fromOffset(3, 1.8), UDim2.fromScale(0.10, 0.5), color, 0, zIndex)
+            makeStrokeFrame(holder, UDim2.fromOffset(3, 1.8), UDim2.fromScale(0.90, 0.5), color, 0, zIndex)
+
+        elseif key == "terminal" or key == "code" then
+            -- Rounded terminal outline with subtle prompt mark
+            makeOutlineBox(holder, UDim2.fromOffset(13, 11), UDim2.fromScale(0.5, 0.5), color, 3, strokeW, 0, zIndex)
+            makeStrokeFrame(holder, UDim2.fromOffset(3.5, 1.3), UDim2.fromScale(0.32, 0.44), color, 38, zIndex)
+            makeStrokeFrame(holder, UDim2.fromOffset(3.5, 1.3), UDim2.fromScale(0.32, 0.58), color, -38, zIndex)
+            makeStrokeFrame(holder, UDim2.fromOffset(4, 1.3), UDim2.fromScale(0.64, 0.60), color, 0, zIndex)
+
+        elseif key == "shield" or key == "lock" then
+            -- Clean outline security emblem
+            makeOutlineBox(holder, UDim2.fromOffset(11, 12), UDim2.fromScale(0.5, 0.5), color, 4, strokeW, 0, zIndex)
+            makeOutlineBox(holder, UDim2.fromOffset(4, 4), UDim2.fromScale(0.5, 0.5), color, UDim.new(1, 0), 1.3, 0, zIndex)
+
+        elseif key == "folder" then
+            -- Clean outline folder tab + body
+            makeOutlineBox(holder, UDim2.fromOffset(6, 4), UDim2.fromScale(0.31, 0.25), color, 1, 1.3, 0, zIndex)
+            makeOutlineBox(holder, UDim2.fromOffset(13, 10), UDim2.fromScale(0.5, 0.58), color, 2, strokeW, 0, zIndex)
+
+        elseif key == "palette" or key == "sparkles" or key == "star" then
+            -- Minimalist outline diamond prism
+            makeOutlineBox(holder, UDim2.fromOffset(9, 9), UDim2.fromScale(0.5, 0.5), color, 2, strokeW, 45, zIndex)
+            makeStrokeFrame(holder, UDim2.fromOffset(2.5, 2.5), UDim2.fromScale(0.5, 0.5), color, 0, zIndex)
+
+        else
+            -- Clean rounded outline glyph fallback for custom icon keys
+            local glyph = Icons.Glyphs[key]
+            if not glyph then
+                if type(iconInput) == "string" and #iconInput > 0 and #iconInput <= 4 then
+                    glyph = iconInput
+                else
+                    makeOutlineBox(holder, UDim2.fromOffset(10, 10), UDim2.fromScale(0.5, 0.5), color, 3, strokeW, 0, zIndex)
+                    return holder
+                end
+            end
+            local lbl = Instance.new("TextLabel")
+            lbl.Name = "Glyph"
+            lbl.BackgroundTransparency = 1
+            lbl.Size = UDim2.fromScale(1, 1)
+            lbl.Font = Enum.Font.GothamMedium
+            lbl.Text = glyph
+            lbl.TextColor3 = color
+            lbl.TextSize = math.max(12, sizePx - 1)
+            if zIndex then lbl.ZIndex = zIndex end
+            lbl.Parent = holder
+        end
+
+        return holder
+    end
+
+    -- Creates either an ImageLabel (for rbxassetid://) or a crisp glyph TextLabel (for notifications/labels)
     function Icons.Create(iconInput, parent, color, sizePx, zIndex)
         sizePx = sizePx or 16
         color = color or Color3.fromRGB(98, 95, 122)
@@ -666,7 +878,6 @@ __AuraModules["Core.Icons"] = function()
         local key = type(iconInput) == "string" and string.lower(iconInput) or "sparkles"
         local glyph = Icons.Glyphs[key]
         if not glyph then
-            -- If user passed a single custom emoji/character directly, use it
             if type(iconInput) == "string" and #iconInput > 0 and #iconInput <= 4 then
                 glyph = iconInput
             else
@@ -1234,7 +1445,10 @@ __AuraModules["Core.Themes"] = function()
             WindowBackground = Color3.fromRGB(250, 249, 253),       -- Pearl White
             WindowGlass = Color3.fromRGB(255, 255, 255),            -- Frosted Crystal Highlight
             HeaderBackground = Color3.fromRGB(246, 244, 251),       -- Soft Pearl Header
-            SidebarBackground = Color3.fromRGB(244, 242, 249),      -- Cool Silver-Lavender Rail
+            SidebarBackground = Color3.fromRGB(247, 247, 248),      -- Clean Off-White / Very Light Gray Sidebar
+            SidebarItemSelected = Color3.fromRGB(233, 233, 233),    -- #E9E9E9 Soft Light Gray Selection
+            SidebarItemHover = Color3.fromRGB(240, 240, 242),       -- Subtle Light Gray Hover
+            SidebarText = Color3.fromRGB(34, 34, 34),               -- #222222 Dark Charcoal
             SectionBackground = Color3.fromRGB(255, 255, 255),      -- Crisp Elevated Card
             ElementBackground = Color3.fromRGB(247, 246, 252),      -- Subtle Pearl Control Surface
             ElementHover = Color3.fromRGB(239, 236, 249),           -- Lavender-tinted Hover
@@ -1284,7 +1498,10 @@ __AuraModules["Core.Themes"] = function()
             WindowBackground = Color3.fromRGB(245, 242, 252),
             WindowGlass = Color3.fromRGB(252, 250, 255),
             HeaderBackground = Color3.fromRGB(238, 233, 250),
-            SidebarBackground = Color3.fromRGB(235, 229, 248),
+            SidebarBackground = Color3.fromRGB(244, 242, 249),
+            SidebarItemSelected = Color3.fromRGB(231, 227, 242),
+            SidebarItemHover = Color3.fromRGB(238, 235, 246),
+            SidebarText = Color3.fromRGB(34, 34, 34),
             SectionBackground = Color3.fromRGB(252, 250, 255),
             ElementBackground = Color3.fromRGB(242, 238, 252),
             ElementHover = Color3.fromRGB(232, 225, 248),
@@ -1323,7 +1540,10 @@ __AuraModules["Core.Themes"] = function()
             WindowBackground = Color3.fromRGB(246, 248, 252),
             WindowGlass = Color3.fromRGB(255, 255, 255),
             HeaderBackground = Color3.fromRGB(239, 242, 248),
-            SidebarBackground = Color3.fromRGB(236, 240, 247),
+            SidebarBackground = Color3.fromRGB(244, 246, 249),
+            SidebarItemSelected = Color3.fromRGB(229, 233, 240),
+            SidebarItemHover = Color3.fromRGB(237, 240, 245),
+            SidebarText = Color3.fromRGB(34, 34, 34),
             SectionBackground = Color3.fromRGB(255, 255, 255),
             ElementBackground = Color3.fromRGB(244, 246, 251),
             ElementHover = Color3.fromRGB(233, 237, 246),
@@ -1362,7 +1582,10 @@ __AuraModules["Core.Themes"] = function()
             WindowBackground = Color3.fromRGB(253, 249, 251),
             WindowGlass = Color3.fromRGB(255, 255, 255),
             HeaderBackground = Color3.fromRGB(249, 242, 246),
-            SidebarBackground = Color3.fromRGB(247, 239, 244),
+            SidebarBackground = Color3.fromRGB(249, 245, 247),
+            SidebarItemSelected = Color3.fromRGB(237, 229, 234),
+            SidebarItemHover = Color3.fromRGB(243, 237, 241),
+            SidebarText = Color3.fromRGB(38, 30, 35),
             SectionBackground = Color3.fromRGB(255, 255, 255),
             ElementBackground = Color3.fromRGB(250, 245, 248),
             ElementHover = Color3.fromRGB(244, 234, 240),
@@ -1402,6 +1625,9 @@ __AuraModules["Core.Themes"] = function()
             WindowGlass = Color3.fromRGB(26, 24, 38),
             HeaderBackground = Color3.fromRGB(23, 21, 33),
             SidebarBackground = Color3.fromRGB(21, 19, 30),
+            SidebarItemSelected = Color3.fromRGB(38, 35, 54),
+            SidebarItemHover = Color3.fromRGB(30, 28, 44),
+            SidebarText = Color3.fromRGB(236, 234, 246),
             SectionBackground = Color3.fromRGB(26, 24, 37),
             ElementBackground = Color3.fromRGB(33, 30, 47),
             ElementHover = Color3.fromRGB(41, 37, 58),
@@ -5511,8 +5737,11 @@ end
 __AuraModules["UI.Tab"] = function()
     --[[
         AuraUI - Tab Container
-        Sidebar navigation item with soft purple gradient active pill,
-        smooth page fade/slide transitions, search match badge, and section management.
+        Minimalist sidebar navigation item matching clean light-gray pill aesthetics:
+        - Transparent when unselected, #E9E9E9 rounded pill when selected
+        - Individual colored minimalist outline icons (Blue, Green, Purple, Orange)
+        - Medium-weight dark charcoal (#222222) typography
+        - Search match badge and scrolling page container
     ]]
 
     local Animator = __require("Core.Animator")
@@ -5531,7 +5760,8 @@ __AuraModules["UI.Tab"] = function()
 
         local self = setmetatable({
             Name = opts.Name or opts.Title or "Tab",
-            Icon = opts.Icon or "sparkles",
+            Icon = opts.Icon or "layers",
+            IconColor = opts.IconColor,
             Window = window,
             ThemeManager = window.ThemeManager,
             KeybindManager = window.KeybindManager,
@@ -5544,13 +5774,15 @@ __AuraModules["UI.Tab"] = function()
 
         local themeManager = self.ThemeManager
         local tabIndex = #window._tabs + 1
+        local iconAccent = Icons.GetAccentColor(self.Icon, self.Name, self.IconColor)
 
-        -- Sidebar Navigation Button
+        -- Sidebar Navigation Item (rounded rectangle, transparent unselected, #E9E9E9 selected)
         local navBtn = Base.Create("TextButton", {
             Name = "TabBtn_" .. tostring(self.Name),
             Text = "",
             AutoButtonColor = false,
             Size = UDim2.new(1, 0, 0, 38),
+            BackgroundTransparency = 1,
             BorderSizePixel = 0,
             ClipsDescendants = true,
             LayoutOrder = tabIndex,
@@ -5558,67 +5790,39 @@ __AuraModules["UI.Tab"] = function()
         Base.Corner(navBtn, 10)
         themeManager:Bind(navBtn, {
             BackgroundColor3 = function(t)
-                return self.Active and Color3.new(1, 1, 1) or t.SidebarBackground
+                return self.Active and t.SidebarItemSelected or t.SidebarItemHover
+            end,
+            BackgroundTransparency = function()
+                return self.Active and 0 or 1
             end,
         })
 
-        -- Active Soft Purple Gradient Pill Background
-        local activeGradientBg = Base.Create("Frame", {
-            Name = "ActiveGradientBg",
-            Size = UDim2.fromScale(1, 1),
-            BackgroundColor3 = Color3.new(1, 1, 1),
-            BackgroundTransparency = 1,
-            BorderSizePixel = 0,
-            ZIndex = navBtn.ZIndex + 1,
-        }, navBtn)
-        Base.Corner(activeGradientBg, 10)
-        Base.Gradient(activeGradientBg, themeManager, 125)
-
-        -- Left subtle indicator pill
-        local indicator = Base.Create("Frame", {
-            Name = "Indicator",
-            AnchorPoint = Vector2.new(0, 0.5),
-            Position = UDim2.new(0, 4, 0.5, 0),
-            Size = UDim2.fromOffset(3, 0),
-            BackgroundColor3 = Color3.new(1, 1, 1),
-            BackgroundTransparency = 0.2,
-            BorderSizePixel = 0,
-            ZIndex = navBtn.ZIndex + 3,
-        }, navBtn)
-        Base.Corner(indicator, 99)
-
-        -- Icon holder
+        -- Minimalist Outline Icon (left-aligned, 16x16)
         local iconHolder = Base.Create("Frame", {
             Name = "IconHolder",
             AnchorPoint = Vector2.new(0, 0.5),
             Position = UDim2.new(0, 12, 0.5, 0),
-            Size = UDim2.fromOffset(18, 18),
+            Size = UDim2.fromOffset(16, 16),
             BackgroundTransparency = 1,
-            ZIndex = navBtn.ZIndex + 3,
+            ZIndex = navBtn.ZIndex + 2,
         }, navBtn)
-        local iconObj, iconProp = Icons.Create(self.Icon, iconHolder, themeManager.Current.TextSecondary, 14, navBtn.ZIndex + 3)
-        themeManager:Bind(iconObj, {
-            [iconProp] = function(t)
-                return self.Active and t.TextOnAccent or t.TextSecondary
-            end,
-        })
+        local iconObj = Icons.CreateOutline(self.Icon, iconHolder, iconAccent, 16, navBtn.ZIndex + 2)
 
+        -- Medium-weight Dark Charcoal Label
         local titleLabel = Base.Create("TextLabel", {
             Name = "Title",
             BackgroundTransparency = 1,
             Position = UDim2.fromOffset(38, 0),
-            Size = UDim2.new(1, -68, 1, 0),
-            Font = Enum.Font.GothamSemibold,
+            Size = UDim2.new(1, -64, 1, 0),
+            Font = Enum.Font.GothamMedium,
             Text = tostring(self.Name),
             TextSize = 13,
             TextXAlignment = Enum.TextXAlignment.Left,
             TextTruncate = Enum.TextTruncate.AtEnd,
-            ZIndex = navBtn.ZIndex + 3,
+            ZIndex = navBtn.ZIndex + 2,
         }, navBtn)
         themeManager:Bind(titleLabel, {
-            TextColor3 = function(t)
-                return self.Active and t.TextOnAccent or t.TextSecondary
-            end,
+            TextColor3 = "SidebarText",
         })
 
         -- Search match count badge
@@ -5627,19 +5831,19 @@ __AuraModules["UI.Tab"] = function()
             AnchorPoint = Vector2.new(1, 0.5),
             Position = UDim2.new(1, -10, 0.5, 0),
             Size = UDim2.fromOffset(22, 18),
-            Font = Enum.Font.GothamBold,
+            Font = Enum.Font.GothamSemibold,
             Text = "0",
             TextSize = 10,
             Visible = false,
             BorderSizePixel = 0,
-            ZIndex = navBtn.ZIndex + 3,
+            ZIndex = navBtn.ZIndex + 2,
         }, navBtn)
         Base.Corner(matchBadge, 99)
         themeManager:Bind(matchBadge, {
             BackgroundColor3 = function(t)
-                return self.Active and Color3.fromRGB(255, 255, 255) or t.AccentSoft
+                return self.Active and t.SectionBackground or t.SidebarItemSelected
             end,
-            TextColor3 = "Accent",
+            TextColor3 = "SidebarText",
         })
 
         -- Page Scroll Container
@@ -5654,7 +5858,7 @@ __AuraModules["UI.Tab"] = function()
             Visible = false,
         }, window._contentContainer)
         themeManager:Bind(page, { ScrollBarImageColor3 = "BorderStrong" })
-        Base.Padding(page, 14, 16, 16, 16)
+        Base.Padding(page, 14, 16, 20, 16)
 
         Base.Create("UIListLayout", {
             FillDirection = Enum.FillDirection.Vertical,
@@ -5664,13 +5868,18 @@ __AuraModules["UI.Tab"] = function()
 
         navBtn.MouseEnter:Connect(function()
             if not self.Active then
-                Animator.Tween(navBtn, { BackgroundColor3 = themeManager.Current.ElementHover }, Animator.Presets.Fast)
+                Animator.Tween(navBtn, {
+                    BackgroundColor3 = themeManager.Current.SidebarItemHover,
+                    BackgroundTransparency = 0,
+                }, Animator.Presets.Fast)
             end
         end)
 
         navBtn.MouseLeave:Connect(function()
             if not self.Active then
-                Animator.Tween(navBtn, { BackgroundColor3 = themeManager.Current.SidebarBackground }, Animator.Presets.Fast)
+                Animator.Tween(navBtn, {
+                    BackgroundTransparency = 1,
+                }, Animator.Presets.Fast)
             end
         end)
 
@@ -5680,10 +5889,7 @@ __AuraModules["UI.Tab"] = function()
 
         self.NavButton = navBtn
         self.ScrollContent = page
-        self._activeBg = activeGradientBg
-        self._indicator = indicator
         self._iconObj = iconObj
-        self._iconProp = iconProp
         self._titleLabel = titleLabel
         self._matchBadge = matchBadge
 
@@ -5701,19 +5907,22 @@ __AuraModules["UI.Tab"] = function()
 
         if self.Active then
             self.ScrollContent.Visible = true
-            Animator.Tween(self._activeBg, { BackgroundTransparency = 0 }, Animator.Presets.Snappy)
-            Animator.Tween(self._indicator, { Size = UDim2.fromOffset(3, 18) }, Animator.Presets.Spring)
-            Animator.Tween(self._titleLabel, { TextColor3 = theme.TextOnAccent }, Animator.Presets.Fast)
-            Animator.Tween(self._iconObj, { [self._iconProp] = theme.TextOnAccent }, Animator.Presets.Fast)
-            Animator.Tween(self._matchBadge, { BackgroundColor3 = Color3.new(1, 1, 1) }, Animator.Presets.Fast)
+            Animator.Tween(self.NavButton, {
+                BackgroundColor3 = theme.SidebarItemSelected,
+                BackgroundTransparency = 0,
+            }, Animator.Presets.Fast)
+            Animator.Tween(self._matchBadge, {
+                BackgroundColor3 = theme.SectionBackground,
+            }, Animator.Presets.Fast)
         else
             self.ScrollContent.Visible = false
-            Animator.Tween(self._activeBg, { BackgroundTransparency = 1 }, Animator.Presets.Fast)
-            Animator.Tween(self._indicator, { Size = UDim2.fromOffset(3, 0) }, Animator.Presets.Fast)
-            Animator.Tween(self.NavButton, { BackgroundColor3 = theme.SidebarBackground }, Animator.Presets.Fast)
-            Animator.Tween(self._titleLabel, { TextColor3 = theme.TextSecondary }, Animator.Presets.Fast)
-            Animator.Tween(self._iconObj, { [self._iconProp] = theme.TextSecondary }, Animator.Presets.Fast)
-            Animator.Tween(self._matchBadge, { BackgroundColor3 = theme.AccentSoft }, Animator.Presets.Fast)
+            Animator.Tween(self.NavButton, {
+                BackgroundColor3 = theme.SidebarItemHover,
+                BackgroundTransparency = 1,
+            }, Animator.Presets.Fast)
+            Animator.Tween(self._matchBadge, {
+                BackgroundColor3 = theme.SidebarItemSelected,
+            }, Animator.Presets.Fast)
         end
     end
 
@@ -5865,6 +6074,8 @@ __AuraModules["UI.Window"] = function()
         self._uiScale = uiScale
         self._rootLayer = rootLayer
 
+        local WINDOW_RADIUS = 22
+
         -- Main Floating Window Container (transparent wrapper holding shadow behind shell)
         local main = Base.Create("Frame", {
             Name = "AuraMainWindow",
@@ -5875,9 +6086,9 @@ __AuraModules["UI.Window"] = function()
             ClipsDescendants = false,
             ZIndex = 12,
         }, rootLayer)
-        Base.SoftShadow(main, themeManager, 16, 9)
+        Base.SoftShadow(main, themeManager, WINDOW_RADIUS, 9)
 
-        -- Inner Clipped Shell with surface background, border, and crisp corners
+        -- Inner Clipped Shell with surface background and crisp 22px outer corners
         local shell = Base.Create("Frame", {
             Name = "Shell",
             Size = UDim2.fromScale(1, 1),
@@ -5885,15 +6096,25 @@ __AuraModules["UI.Window"] = function()
             ClipsDescendants = true,
             ZIndex = 13,
         }, main)
-        Base.Corner(shell, 16)
+        Base.Corner(shell, WINDOW_RADIUS)
         themeManager:Bind(shell, {
             BackgroundColor3 = "WindowBackground",
             BackgroundTransparency = "WindowTransparency",
         })
-        Base.Stroke(shell, themeManager, "Border", 1.2)
 
         -- Subtle frosted glass sheen overlay
-        Base.GlassSheen(shell, themeManager, 16, 13)
+        Base.GlassSheen(shell, themeManager, WINDOW_RADIUS, 13)
+
+        -- Outer Border Overlay so the rounded silver stroke cleanly frames all 4 corners
+        local borderOverlay = Base.Create("Frame", {
+            Name = "BorderOverlay",
+            Size = UDim2.fromScale(1, 1),
+            BackgroundTransparency = 1,
+            BorderSizePixel = 0,
+            ZIndex = 30,
+        }, main)
+        Base.Corner(borderOverlay, WINDOW_RADIUS)
+        Base.Stroke(borderOverlay, themeManager, "Border", 1.2)
 
         -- Window-level UIScale for open/close zoom animation
         local animScale = Base.Create("UIScale", {
@@ -5903,15 +6124,34 @@ __AuraModules["UI.Window"] = function()
         self.Frame = main
 
         -- =========================================================================
-        -- HEADER BAR
+        -- HEADER BAR (22px rounded top corners, flat bottom edge)
         -- =========================================================================
         local header = Base.Create("Frame", {
             Name = "Header",
             Size = UDim2.new(1, 0, 0, 56),
+            BackgroundTransparency = 1,
             BorderSizePixel = 0,
             ZIndex = 16,
         }, shell)
-        themeManager:Bind(header, { BackgroundColor3 = "HeaderBackground" })
+
+        local headerBg = Base.Create("Frame", {
+            Name = "HeaderBg",
+            Size = UDim2.fromScale(1, 1),
+            BorderSizePixel = 0,
+            ZIndex = 14,
+        }, header)
+        Base.Corner(headerBg, WINDOW_RADIUS)
+        themeManager:Bind(headerBg, { BackgroundColor3 = "HeaderBackground" })
+
+        local headerBottomPatch = Base.Create("Frame", {
+            Name = "HeaderBottomPatch",
+            Position = UDim2.fromOffset(0, WINDOW_RADIUS),
+            Size = UDim2.new(1, 0, 1, -WINDOW_RADIUS),
+            BorderSizePixel = 0,
+            ZIndex = 14,
+        }, header)
+        themeManager:Bind(headerBottomPatch, { BackgroundColor3 = "HeaderBackground" })
+        self._headerBottomPatch = headerBottomPatch
 
         local headerBorder = Base.Create("Frame", {
             Name = "BottomBorder",
@@ -6176,10 +6416,39 @@ __AuraModules["UI.Window"] = function()
         local sidebar = Base.Create("Frame", {
             Name = "Sidebar",
             Size = UDim2.new(0, 196, 1, 0),
+            BackgroundTransparency = 1,
             BorderSizePixel = 0,
             ZIndex = 15,
         }, body)
-        themeManager:Bind(sidebar, { BackgroundColor3 = "SidebarBackground" })
+
+        -- Rounded bottom-left corner matching the 22px window shell, flat on top & right joins
+        local sidebarBg = Base.Create("Frame", {
+            Name = "SidebarBg",
+            Size = UDim2.fromScale(1, 1),
+            BorderSizePixel = 0,
+            ZIndex = 14,
+        }, sidebar)
+        Base.Corner(sidebarBg, WINDOW_RADIUS)
+        themeManager:Bind(sidebarBg, { BackgroundColor3 = "SidebarBackground" })
+
+        local sidebarTopPatch = Base.Create("Frame", {
+            Name = "SidebarTopPatch",
+            Position = UDim2.fromOffset(0, 0),
+            Size = UDim2.new(1, 0, 0, WINDOW_RADIUS),
+            BorderSizePixel = 0,
+            ZIndex = 14,
+        }, sidebar)
+        themeManager:Bind(sidebarTopPatch, { BackgroundColor3 = "SidebarBackground" })
+
+        local sidebarBottomRightPatch = Base.Create("Frame", {
+            Name = "SidebarBottomRightPatch",
+            AnchorPoint = Vector2.new(1, 1),
+            Position = UDim2.fromScale(1, 1),
+            Size = UDim2.fromOffset(WINDOW_RADIUS, WINDOW_RADIUS),
+            BorderSizePixel = 0,
+            ZIndex = 14,
+        }, sidebar)
+        themeManager:Bind(sidebarBottomRightPatch, { BackgroundColor3 = "SidebarBackground" })
 
         local sidebarBorder = Base.Create("Frame", {
             Name = "RightBorder",
@@ -6194,20 +6463,20 @@ __AuraModules["UI.Window"] = function()
         local sidebarList = Base.Create("ScrollingFrame", {
             Name = "TabList",
             BackgroundTransparency = 1,
-            Position = UDim2.fromOffset(0, 8),
-            Size = UDim2.new(1, -1, 1, -58),
+            Position = UDim2.fromOffset(0, 4),
+            Size = UDim2.new(1, -1, 1, -54),
             ScrollBarThickness = 2,
             CanvasSize = UDim2.fromScale(0, 0),
             AutomaticCanvasSize = Enum.AutomaticSize.Y,
             BorderSizePixel = 0,
             ZIndex = 16,
         }, sidebar)
-        Base.Padding(sidebarList, 6, 10, 6, 10)
+        Base.Padding(sidebarList, 10, 12, 8, 12)
         themeManager:Bind(sidebarList, { ScrollBarImageColor3 = "BorderStrong" })
         Base.Create("UIListLayout", {
             FillDirection = Enum.FillDirection.Vertical,
             SortOrder = Enum.SortOrder.LayoutOrder,
-            Padding = UDim.new(0, 6),
+            Padding = UDim.new(0, 4),
         }, sidebarList)
 
         -- Sidebar Footer (Theme & Toggle Key Pill)
@@ -6257,12 +6526,12 @@ __AuraModules["UI.Window"] = function()
             end
         end)
 
-        -- Content Container
+        -- Content Container (inset cleanly so scrolling stays inside the 22px bottom-right corner)
         local contentContainer = Base.Create("Frame", {
             Name = "ContentArea",
             BackgroundTransparency = 1,
             Position = UDim2.fromOffset(196, 0),
-            Size = UDim2.new(1, -196, 1, 0),
+            Size = UDim2.new(1, -198, 1, -8),
             ClipsDescendants = true,
             ZIndex = 15,
         }, body)
@@ -6502,11 +6771,17 @@ __AuraModules["UI.Window"] = function()
                 self._savedSize = self.Frame.Size
             end
             self._body.Visible = false
+            if self._headerBottomPatch then
+                self._headerBottomPatch.Visible = false
+            end
             Animator.Tween(self.Frame, {
                 Size = UDim2.new(self.Frame.Size.X.Scale, self.Frame.Size.X.Offset, 0, 56),
             }, Animator.Presets.Snappy)
         else
             self._body.Visible = true
+            if self._headerBottomPatch then
+                self._headerBottomPatch.Visible = true
+            end
             local targetSize = self._isMaximized and UDim2.fromScale(0.88, 0.86) or self._savedSize
             Animator.Tween(self.Frame, { Size = targetSize }, Animator.Presets.Snappy)
         end
@@ -6517,6 +6792,9 @@ __AuraModules["UI.Window"] = function()
         if self._isMinimized then
             self._isMinimized = false
             self._body.Visible = true
+            if self._headerBottomPatch then
+                self._headerBottomPatch.Visible = true
+            end
         end
 
         if self._isMaximized then
