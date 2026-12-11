@@ -6202,26 +6202,6 @@ __AuraModules["UI.Window"] = function()
             fallbackLogo.Visible = false
         end
         logoBadge.BackgroundTransparency = 1
-            if not downloaded or type(imageBytes) ~= "string" or #imageBytes == 0 then
-                return
-            end
-
-            local fileName = "SylPVP_CustomLogo.png"
-            local saved = pcall(writefile, fileName, imageBytes)
-            if not saved then
-                return
-            end
-
-            local loaded, assetUri = pcall(assetLoader, fileName)
-            if loaded and type(assetUri) == "string" and assetUri ~= "" then
-                customLogo.Image = assetUri
-                customLogo.Visible = true
-                if fallbackLogo and fallbackLogo:IsA("GuiObject") then
-                    fallbackLogo.Visible = false
-                end
-                logoBadge.BackgroundTransparency = 1
-            end
-        end)
 
         -- Title + SubTitle + Version Badge
         local titleBlock = Base.Create("Frame", {
