@@ -6176,7 +6176,52 @@ __AuraModules["UI.Window"] = function()
         }, header)
         Base.Corner(logoBadge, 10)
         Base.Gradient(logoBadge, themeManager, 135)
-        Icons.CreateProcedural("logo", logoBadge, Color3.fromRGB(255, 255, 255), 18)
+
+        -- Keep the built-in mark as a fallback if the executor cannot load
+        -- a local image asset from the supplied URL.
+        local fallbackLogo = Icons.CreateProcedural(
+            "logo", logoBadge, Color3.fromRGB(255, 255, 255), 18
+        )
+
+        local customLogo = Base.Create("ImageLabel", {
+            Name = "CustomLogo",
+            BackgroundTransparency = 1,
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromScale(0.5, 0.5),
+            Size = UDim2.fromScale(1, 1),
+            Image = "",
+            ScaleType = Enum.ScaleType.Fit,
+            ZIndex = 19,
+        }, logoBadge)
+        Base.Corner(customLogo, 10)
+
+        -- Roblox image asset ID supplied by the user.
+        customLogo.Image = "rbxassetid://111969059791523"
+        customLogo.Visible = true
+        if fallbackLogo and fallbackLogo:IsA("GuiObject") then
+            fallbackLogo.Visible = false
+        end
+        logoBadge.BackgroundTransparency = 1
+            if not downloaded or type(imageBytes) ~= "string" or #imageBytes == 0 then
+                return
+            end
+
+            local fileName = "SylPVP_CustomLogo.png"
+            local saved = pcall(writefile, fileName, imageBytes)
+            if not saved then
+                return
+            end
+
+            local loaded, assetUri = pcall(assetLoader, fileName)
+            if loaded and type(assetUri) == "string" and assetUri ~= "" then
+                customLogo.Image = assetUri
+                customLogo.Visible = true
+                if fallbackLogo and fallbackLogo:IsA("GuiObject") then
+                    fallbackLogo.Visible = false
+                end
+                logoBadge.BackgroundTransparency = 1
+            end
+        end)
 
         -- Title + SubTitle + Version Badge
         local titleBlock = Base.Create("Frame", {
