@@ -393,8 +393,8 @@ end
 
 local Window = Library:CreateWindow({
     Title = "SylPhin | PVP",
-    SubTitle = "Premium UI Library",
-    Theme = "Luxury White",
+    SubTitle = "⚔️ Auto Bounty BloxFruits",
+    Theme = "Thanks You <3",
     ToggleKey = Enum.KeyCode.RightShift
 })
 Lang.AdoptWindow(Lang.Snapshot, "SylPhin | PVP", { Library, Window })
@@ -1399,7 +1399,7 @@ local RJR = {
     PredictLead = 0.162,
     SampleInterval = 0.08,
     MaxSampleJump = 300,
-    TweenSpeed = 200,
+    TweenSpeed = 300,
     OffsetRadius = 10,
     OffsetRefresh = 0.7,
     TweenRefreshDist = 4,
@@ -1526,7 +1526,7 @@ end
 -- Equipped accessory shows up as an Accessory child of the character with these names.
 RJR.AccessorySpeeds = { PilotHelmet = 320, HunterCapeBlack = 300 }
 function RJR:Speed()
-    local speed = self:IsV4() and 250 or self.TweenSpeed
+    local speed = self:IsV4() and 320 or self.TweenSpeed
     local char = LocalPlayer.Character
     if char then
         for name, accSpeed in pairs(self.AccessorySpeeds) do
@@ -3378,6 +3378,129 @@ do
     end)
 end
 
+-- Auto Portal Warp tới đảo gần mục tiêu nhất (khi cách xa > 1500 studs)
+do
+    local PORTAL_TP_MIN = 1500
+    local PORTAL_TP_COOLDOWN = 6
+    local PortalTPLast = 0
+
+    -- Danh sách tên đảo (khớp tên Warp của Portal) và tọa độ theo từng Sea
+    local IslandWarps = {
+        -- Sea 1
+        World1 = {
+            { Name = "Starter Island", Pos = Vector3.new(1071, 16, 1426) },
+            { Name = "Jungle", Pos = Vector3.new(-1612, 36, 149) },
+            { Name = "Pirate Village", Pos = Vector3.new(-1181, 4, 3803) },
+            { Name = "Desert", Pos = Vector3.new(944, 20, 4373) },
+            { Name = "Frozen Village", Pos = Vector3.new(1347, 104, -1319) },
+            { Name = "Marine Fortress", Pos = Vector3.new(-4800, 20, 4300) },
+            { Name = "Skylands", Pos = Vector3.new(-4607, 872, -1667) },
+            { Name = "Prison", Pos = Vector3.new(4875, 5, 734) },
+            { Name = "Colosseum", Pos = Vector3.new(-1427, 7, -2792) },
+            { Name = "Magma Village", Pos = Vector3.new(-5247, 12, 8504) },
+            { Name = "Fountain City", Pos = Vector3.new(5127, 59, 4105) },
+        },
+        -- Sea 2
+        World2 = {
+            { Name = "Kingdom of Rose", Pos = Vector3.new(-390, 73, 297) },
+            { Name = "Green Zone", Pos = Vector3.new(-2448, 73, -3210) },
+            { Name = "Graveyard", Pos = Vector3.new(-5411, 48, -721) },
+            { Name = "Snow Mountain", Pos = Vector3.new(753, 408, -5274) },
+            { Name = "Hot and Cold", Pos = Vector3.new(-5924, 15, -5097) },
+            { Name = "Cursed Ship", Pos = Vector3.new(923, 125, 32885) },
+            { Name = "Ice Castle", Pos = Vector3.new(6148, 294, -6741) },
+            { Name = "Forgotten Island", Pos = Vector3.new(-3032, 317, -10075) },
+        },
+        -- Sea 3
+        World3 = {
+            { Name = "Port Town", Pos = Vector3.new(-290, 6, 5343) },
+            { Name = "Hydra Island", Pos = Vector3.new(5749, 611, -276) },
+            { Name = "Great Tree", Pos = Vector3.new(2681, 1682, -7190) },
+            { Name = "Floating Turtle", Pos = Vector3.new(-12550, 337, -7506) },
+            { Name = "Castle on the Sea", Pos = Vector3.new(-5075, 314, -3150) },
+            { Name = "Haunted Castle", Pos = Vector3.new(-9515, 142, 5535) },
+            { Name = "Sea of Treats", Pos = Vector3.new(-2021, 37, -12028) },
+            { Name = "Tiki Outpost", Pos = Vector3.new(-16228, 9, 443) },
+        }
+    }
+
+    local function GetWorldIslands()
+        if game.PlaceId == 2753915549 or game.PlaceId == 85211729168715 then
+            return IslandWarps.World1
+        elseif game.PlaceId == 4442272183 or game.PlaceId == 79091703265657 then
+            return IslandWarps.World2
+        elseif game.PlaceId == 7449423635 or game.PlaceId == 100117331123089 then
+            return IslandWarps.World3
+        end
+        return nil
+    end
+
+    local function FindPortalTool()
+        for _, container in ipairs({ LocalPlayer.Character, LocalPlayer:FindFirstChild("Backpack") }) do
+            for _, item in ipairs(container and container:GetChildren() or {}) do
+                if item:IsA("Tool") and item.ToolTip == "Blox Fruit" and item.Name:find("Portal", 1, true) then
+                    local level = item:FindFirstChild("Level")
+                    if not level or level.Value >= 200 then -- Chiêu C cần Mastery 200
+                        return item
+                    end
+                end
+            end
+        end
+        return nil
+    end
+
+    local function PortalTPStep()
+        if FleeActive or RJR.VEscapeActive or RJR.GravityTPActive or HopActive() then return end
+        if tick() - PortalTPLast < PORTAL_TP_COOLDOWN or tick() - LastSkillCastTime < 0.5 then return end
+
+        local tool = FindPortalTool()
+        if not tool then return end
+
+        local targetRoot, myRoot = CurrentTargetRoot, GetHRP(LocalPlayer)
+        if not targetRoot or not targetRoot.Parent or not myRoot then return end
+
+        local currentDist = (targetRoot.Position - myRoot.Position).Magnitude
+        if currentDist <= PORTAL_TP_MIN then return end
+
+        local islands = GetWorldIslands()
+        if not islands then return end
+
+        -- Tìm đảo gần mục tiêu nhất
+        local bestIsland, bestDist = nil, math.huge
+        for _, island in ipairs(islands) do
+            local d = (targetRoot.Position - island.Pos).Magnitude
+            if d < bestDist then
+                bestDist = d
+                bestIsland = island
+            end
+        end
+
+        -- Chỉ tele nếu đảo đó gần mục tiêu hơn vị trí hiện tại ít nhất 800 studs
+        if bestIsland and bestDist < (currentDist - 800) then
+            PortalTPLast = tick()
+            LockWeapon("portal-tp", 2)
+            StopTween()
+            SafeCall(function()
+                if EquipTool(tool) then
+                    -- Gửi yêu cầu World Warp (chiêu C) tới đảo gần nhất
+                    pcall(function()
+                        CommF:InvokeServer("requestEntrance", bestIsland.Pos)
+                    end)
+                end
+            end)
+        end
+    end
+
+    task.spawn(function()
+        while true do
+            task.wait(0.4)
+            if Settings.AutoBounty then
+                SafeCall(PortalTPStep)
+            end
+        end
+    end)
+end
+
 local AttackState = {
     FoundRemote = nil,
     FoundRemoteId = nil
@@ -4772,7 +4895,7 @@ local DiscordCard = Tabs.Discord:Paragraph({
         Title = T("Copy Discord Invite Link"),
         Callback = function()
             CopyToClipboard(DISCORD_INVITE_URL)
-            Library:Notify({ Type = "Success", Title = "RJR Hub", Content = T("Discord link copied"), Duration = 3 })
+            Library:Notify({ Type = "Success", Title = "SylPhin Hub", Content = T("Discord link copied"), Duration = 3 })
         end
     }}
 })
