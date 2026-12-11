@@ -380,9 +380,7 @@ end)()
 
 Lang.Snapshot = Lang.SnapshotGuis()
 
-local Library = loadstring(game:HttpGet(
-    "https://raw.githubusercontent.com/ThienbaoSylphin/UI/refs/heads/main/SylUI.lua"
-))()
+local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/ThienbaoSylphin/UI/refs/heads/main/SylUI.lua"))()
 
 if type(Library) ~= "table" or type(Library.CreateWindow) ~= "function" then
     if getgenv then
@@ -4764,9 +4762,9 @@ end
 -- ═══════════════════════════════════════════════════════════════
 -- Discord tab (pinned to the top of the tab bar)
 -- ═══════════════════════════════════════════════════════════════
-local DISCORD_INVITE_URL = "https://discord.gg/rjrhub"
+local DISCORD_INVITE_URL = "https://discord.com/invite/MDvKCqDmRm"
 local DiscordCard = Tabs.Discord:Paragraph({
-    Title = "RJR Hub",
+    Title = "SylPhin Hub",
     Desc = T("Join our Discord server") .. "\n" .. DISCORD_INVITE_URL,
     Thumbnail = "",
     ThumbnailSize = 120,
@@ -4782,24 +4780,19 @@ local DiscordCard = Tabs.Discord:Paragraph({
 do
     local thumb = DiscordCard and DiscordCard.UIElements.Thumbnail
     if thumb then
-        thumb.BackgroundColor3 = Color3.fromRGB(8, 9, 12)
-        thumb.BackgroundTransparency = 0
-    end
-    local function MountBanner()
-        if thumb and thumb.Parent and RJRBanner then pcall(RJRBanner.Mount, thumb) end
-    end
-    if RJRBanner then
-        MountBanner()
-    else
-        task.spawn(function()
-            local ok, mod = pcall(function()
-                return loadstring(game:HttpGet("https://raw.githubusercontent.com/realkismile/RJRHub/refs/heads/main/icon"))()
-            end)
-            if ok and type(mod) == "table" and type(mod.Mount) == "function" then
-                RJRBanner = mod
-                MountBanner()
-            end
-        end)
+        thumb.BackgroundTransparency = 1 -- Ẩn nền đen
+
+        local img = Instance.new("ImageLabel")
+        img.Name = "BannerImage"
+        img.Size = UDim2.new(1, 0, 1, 0)
+        img.BackgroundTransparency = 1
+        img.Image = "rbxassetid://75843974586466" -- Thay bằng ID ảnh Roblox của bạn
+        img.ScaleType = Enum.ScaleType.Crop -- Tự cắt vừa khung cho đẹp (đổi thành Fit nếu muốn hiện đủ ảnh)
+        img.Parent = thumb
+
+        local corner = Instance.new("UICorner")
+        corner.CornerRadius = UDim.new(0, 10)
+        corner.Parent = img
     end
 end
 
