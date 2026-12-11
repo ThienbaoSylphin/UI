@@ -1399,7 +1399,7 @@ local RJR = {
     PredictLead = 0.162,
     SampleInterval = 0.08,
     MaxSampleJump = 300,
-    TweenSpeed = 300,
+    TweenSpeed = 260,
     OffsetRadius = 10,
     OffsetRefresh = 0.7,
     TweenRefreshDist = 4,
@@ -1526,7 +1526,7 @@ end
 -- Equipped accessory shows up as an Accessory child of the character with these names.
 RJR.AccessorySpeeds = { PilotHelmet = 320, HunterCapeBlack = 300 }
 function RJR:Speed()
-    local speed = self:IsV4() and 320 or self.TweenSpeed
+    local speed = self:IsV4() and 300 or self.TweenSpeed
     local char = LocalPlayer.Character
     if char then
         for name, accSpeed in pairs(self.AccessorySpeeds) do
@@ -3169,7 +3169,216 @@ local function SendSkillKey(key, hold)
     VirtualInputManager:SendKeyEvent(false, code, false, game)
     return true
 end
+--// AUTO PORTAL GATEWAY
+local AutoPortalConfig = {
+    Enabled = true,
+    MinDistance = 1200, -- Chỉ dùng Portal khi mục tiêu cách xa hơn mức này
+    Cooldown = 15,
+    SkillHold = 0.25,
+    MenuWait = 2.5,
+    ClickDelay = 0.15,
+}
 
+local GatewayPositions = {
+    ["Haunted Ship"] = Vector3.new(943, 125, 32887),
+    ["Dark Arena"] = Vector3.new(3940, 13, -3489),
+    ["Docks 2"] = Vector3.new(-28, 39, 2701),
+    ["Skull"] = Vector3.new(-2965, 115, -9972),
+    ["Doghouse"] = Vector3.new(-1984, 125, -98),
+    ["Lava"] = Vector3.new(-5224, 174, -5553),
+    ["Raid"] = Vector3.new(-6484, 85, -4872),
+    ["Snow"] = Vector3.new(1216, 429, -4652),
+    ["Colosseum"] = Vector3.new(-1826, 44, 1624),
+    ["Graveyard"] = Vector3.new(-5709, 126, -788),
+    ["Lab"] = Vector3.new(-5560, 224, -5895),
+    ["Mansion"] = Vector3.new(-510, 334, 595),
+    ["Docks 4"] = Vector3.new(-5798, 6, -5008),
+    ["Remote"] = Vector3.new(4780, 8, 2898),
+    ["Docks 1"] = Vector3.new(-934, 9, 1803),
+    ["Winter Castle"] = Vector3.new(5560, 28, -6372),
+    ["Cafe"] = Vector3.new(-375, 73, 366),
+    ["Docks 3"] = Vector3.new(-1956, 6, -2612),
+}
+
+local PortalLastUse = 0
+local PortalBusy = false
+
+local function GetNearestGateway(targetPosition)
+    local nearestName = nil
+    local nearestDistance = math.huge
+
+    for name, position in pairs(GatewayPositions) do
+        local distance = (position - targetPosition).Magnitude
+
+        if distance < nearestDistance then
+            nearestDistance = distance
+            nearestName = name
+        end
+    end
+
+    return nearestName, nearestDistance
+end
+
+local function NormalizeGatewayText(value)
+    return tostring(value or "")
+        :gsub("%s+", " ")
+        :gsub("^%s+", "")
+        :gsub("%s+$", "")
+        :lower()
+end
+
+local function IsGuiVisible(object)
+    local current = object
+
+    while current do
+        if current:IsA("GuiObject") and not current.Visible then
+            return false
+        end
+
+        current = current.Parent
+    end
+
+    return true
+end
+
+local function FindGatewayLabel(destination)
+    local searchRoots = {}
+
+    local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+    if playerGui then
+        table.insert(searchRoots, playerGui)
+    end
+
+    local coreGui = game:GetService("CoreGui")
+    table.insert(searchRoots, coreGui)
+
+    local expected = NormalizeGatewayText(destination)
+
+    for _, root in ipairs(searchRoots) do
+        for _, object in ipairs(root:GetDescendants()) do
+            if object:IsA("TextLabel")
+                or object:IsA("TextButton") then
+
+                if NormalizeGatewayText(object.Text) == expected
+                    and IsGuiVisible(object)
+                    and object.AbsoluteSize.X > 0
+                    and object.AbsoluteSize.Y > 0 then
+
+                    return object
+                end
+            end
+        end
+    end
+
+    return nil
+end
+
+local function ClickGatewayLabel(label)
+    if not label then
+        return false
+    end
+
+    local position = label.AbsolutePosition
+    local size = label.AbsoluteSize
+
+    local x = position.X + size.X / 2
+    local y = position.Y + size.Y / 2
+
+    VirtualInputManager:SendMouseButtonEvent(
+        x, y, 0, true, game, 0
+    )
+
+    task.wait(0.08)
+
+    VirtualInputManager:SendMouseButtonEvent(
+        x, y, 0, false, game, 0
+    )
+
+    return true
+end
+
+local function FindPortalFruit()
+    local character = LocalPlayer.Character
+    local backpack = LocalPlayer:FindFirstChild("Backpack")
+
+    for _, container in ipairs({character, backpack}) do
+        if container then
+            for _, item in ipairs(container:GetChildren()) do
+                if item:IsA("Tool")
+                    and item.ToolTip == "Blox Fruit"
+                    and item.Name:lower():find("portal", 1, true) then
+                    return item
+                end
+            end
+        end
+    end
+
+    return nil
+end
+
+local function AutoPortalStep()
+    if PortalBusy then return end
+    if tick() - PortalLastUse < AutoPortalConfig.Cooldown then return end
+
+    local targetRoot = CurrentTargetRoot
+    local myRoot = GetHRP(LocalPlayer)
+
+    if not targetRoot or not targetRoot.Parent or not myRoot then
+        return
+    end
+
+    local distance = (targetRoot.Position - myRoot.Position).Magnitude
+
+    if distance < AutoPortalConfig.MinDistance then
+        return
+    end
+
+    local destination = GetNearestGateway(targetRoot.Position)
+    if not destination then return end
+
+    local portalTool = FindPortalFruit()
+    if not portalTool then return end
+
+    PortalBusy = true
+    PortalLastUse = tick()
+
+    local success, err = pcall(function()
+        if not EquipTool(portalTool) then
+            error("Cannot equip Portal")
+        end
+
+        task.wait(0.25)
+
+        -- Portal C mở Gateway
+        SendSkillKey("C", AutoPortalConfig.SkillHold)
+
+        task.wait(AutoPortalConfig.MenuWait)
+
+        -- Tìm ô đảo theo tên hiển thị
+        local label = FindGatewayLabel(destination)
+
+        if not label then
+            error("Cannot find Gateway destination: " .. destination)
+        end
+
+        ClickGatewayLabel(label)
+    end)
+
+    if not success then
+        warn("[AutoPortal] " .. tostring(err))
+    end
+
+    task.wait(AutoPortalConfig.ClickDelay)
+    PortalBusy = false
+end
+
+task.spawn(function()
+    while task.wait(0.5) do
+        if AutoPortalConfig.Enabled then
+            pcall(AutoPortalStep)
+        end
+    end
+end)
 local SkillCastToken = 0
 local LastSkillCastTime = 0
 
@@ -3373,129 +3582,6 @@ do
             if Settings.GravityTP and Settings.AutoBounty and not RJR.GravityTPActive then
                 SafeCall(ReleaseStrayFlight)
                 SafeCall(GravityTPStep)
-            end
-        end
-    end)
-end
-
--- Auto Portal Warp tới đảo gần mục tiêu nhất (khi cách xa > 1500 studs)
-do
-    local PORTAL_TP_MIN = 1500
-    local PORTAL_TP_COOLDOWN = 6
-    local PortalTPLast = 0
-
-    -- Danh sách tên đảo (khớp tên Warp của Portal) và tọa độ theo từng Sea
-    local IslandWarps = {
-        -- Sea 1
-        World1 = {
-            { Name = "Starter Island", Pos = Vector3.new(1071, 16, 1426) },
-            { Name = "Jungle", Pos = Vector3.new(-1612, 36, 149) },
-            { Name = "Pirate Village", Pos = Vector3.new(-1181, 4, 3803) },
-            { Name = "Desert", Pos = Vector3.new(944, 20, 4373) },
-            { Name = "Frozen Village", Pos = Vector3.new(1347, 104, -1319) },
-            { Name = "Marine Fortress", Pos = Vector3.new(-4800, 20, 4300) },
-            { Name = "Skylands", Pos = Vector3.new(-4607, 872, -1667) },
-            { Name = "Prison", Pos = Vector3.new(4875, 5, 734) },
-            { Name = "Colosseum", Pos = Vector3.new(-1427, 7, -2792) },
-            { Name = "Magma Village", Pos = Vector3.new(-5247, 12, 8504) },
-            { Name = "Fountain City", Pos = Vector3.new(5127, 59, 4105) },
-        },
-        -- Sea 2
-        World2 = {
-            { Name = "Kingdom of Rose", Pos = Vector3.new(-390, 73, 297) },
-            { Name = "Green Zone", Pos = Vector3.new(-2448, 73, -3210) },
-            { Name = "Graveyard", Pos = Vector3.new(-5411, 48, -721) },
-            { Name = "Snow Mountain", Pos = Vector3.new(753, 408, -5274) },
-            { Name = "Hot and Cold", Pos = Vector3.new(-5924, 15, -5097) },
-            { Name = "Cursed Ship", Pos = Vector3.new(923, 125, 32885) },
-            { Name = "Ice Castle", Pos = Vector3.new(6148, 294, -6741) },
-            { Name = "Forgotten Island", Pos = Vector3.new(-3032, 317, -10075) },
-        },
-        -- Sea 3
-        World3 = {
-            { Name = "Port Town", Pos = Vector3.new(-290, 6, 5343) },
-            { Name = "Hydra Island", Pos = Vector3.new(5749, 611, -276) },
-            { Name = "Great Tree", Pos = Vector3.new(2681, 1682, -7190) },
-            { Name = "Floating Turtle", Pos = Vector3.new(-12550, 337, -7506) },
-            { Name = "Castle on the Sea", Pos = Vector3.new(-5075, 314, -3150) },
-            { Name = "Haunted Castle", Pos = Vector3.new(-9515, 142, 5535) },
-            { Name = "Sea of Treats", Pos = Vector3.new(-2021, 37, -12028) },
-            { Name = "Tiki Outpost", Pos = Vector3.new(-16228, 9, 443) },
-        }
-    }
-
-    local function GetWorldIslands()
-        if game.PlaceId == 2753915549 or game.PlaceId == 85211729168715 then
-            return IslandWarps.World1
-        elseif game.PlaceId == 4442272183 or game.PlaceId == 79091703265657 then
-            return IslandWarps.World2
-        elseif game.PlaceId == 7449423635 or game.PlaceId == 100117331123089 then
-            return IslandWarps.World3
-        end
-        return nil
-    end
-
-    local function FindPortalTool()
-        for _, container in ipairs({ LocalPlayer.Character, LocalPlayer:FindFirstChild("Backpack") }) do
-            for _, item in ipairs(container and container:GetChildren() or {}) do
-                if item:IsA("Tool") and item.ToolTip == "Blox Fruit" and item.Name:find("Portal", 1, true) then
-                    local level = item:FindFirstChild("Level")
-                    if not level or level.Value >= 200 then -- Chiêu C cần Mastery 200
-                        return item
-                    end
-                end
-            end
-        end
-        return nil
-    end
-
-    local function PortalTPStep()
-        if FleeActive or RJR.VEscapeActive or RJR.GravityTPActive or HopActive() then return end
-        if tick() - PortalTPLast < PORTAL_TP_COOLDOWN or tick() - LastSkillCastTime < 0.5 then return end
-
-        local tool = FindPortalTool()
-        if not tool then return end
-
-        local targetRoot, myRoot = CurrentTargetRoot, GetHRP(LocalPlayer)
-        if not targetRoot or not targetRoot.Parent or not myRoot then return end
-
-        local currentDist = (targetRoot.Position - myRoot.Position).Magnitude
-        if currentDist <= PORTAL_TP_MIN then return end
-
-        local islands = GetWorldIslands()
-        if not islands then return end
-
-        -- Tìm đảo gần mục tiêu nhất
-        local bestIsland, bestDist = nil, math.huge
-        for _, island in ipairs(islands) do
-            local d = (targetRoot.Position - island.Pos).Magnitude
-            if d < bestDist then
-                bestDist = d
-                bestIsland = island
-            end
-        end
-
-        -- Chỉ tele nếu đảo đó gần mục tiêu hơn vị trí hiện tại ít nhất 800 studs
-        if bestIsland and bestDist < (currentDist - 800) then
-            PortalTPLast = tick()
-            LockWeapon("portal-tp", 2)
-            StopTween()
-            SafeCall(function()
-                if EquipTool(tool) then
-                    -- Gửi yêu cầu World Warp (chiêu C) tới đảo gần nhất
-                    pcall(function()
-                        CommF:InvokeServer("requestEntrance", bestIsland.Pos)
-                    end)
-                end
-            end)
-        end
-    end
-
-    task.spawn(function()
-        while true do
-            task.wait(0.4)
-            if Settings.AutoBounty then
-                SafeCall(PortalTPStep)
             end
         end
     end)
