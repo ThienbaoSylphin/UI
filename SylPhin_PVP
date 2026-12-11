@@ -72,6 +72,11 @@ do
         ["Unknown"] = "Không rõ",
         ["Bounty"] = "Tiền thưởng",
         ["Runtime"] = "Thời gian chạy",
+        ["SESSION"] = "PHIÊN SĂN",
+        ["Bounty earned"] = "Tiền thưởng nhận được",
+        ["Time elapsed"] = "Thời gian chạy",
+        ["Kills"] = "Số mạng hạ gục",
+        ["Total bounty"] = "Tổng tiền thưởng",
         ["Random"] = "Ngẫu nhiên",
         ["Server Hop"] = "Chuyển máy chủ",
         ["No server matched the region filter, retrying later"] = "Không có máy chủ nào khớp bộ lọc khu vực, sẽ thử lại sau",
@@ -98,6 +103,8 @@ do
         ["Auto Enable PvP"] = "Tự động bật PvP",
         ["Auto Buso"] = "Tự động Haki vũ trang",
         ["Auto Ken"] = "Tự động Haki quan sát",
+        ["Auto Dodge"] = "Tự động né chiêu",
+        ["Predict incoming projectiles and dodge with a cooldown during combat chase"] = "Dự đoán đạn bay tới và đổi hướng né có hồi chiêu khi đang truy đuổi chiến đấu",
         ["Auto V3"] = "Tự động V3",
         ["Auto use race V3 ability"] = "Tự động dùng kỹ năng V3 của chủng tộc",
         ["Max Stay Per Server (s)"] = "Thời gian ở tối đa mỗi máy chủ (giây)",
@@ -109,6 +116,10 @@ do
         ["Flee HP threshold (%)"] = "Ngưỡng máu để bỏ chạy (%)",
         ["Hold Weapon"] = "Vũ khí cầm tay",
         ["Select Team"] = "Chọn phe",
+        ["Sea Travel"] = "Chuyển Biển",
+        ["Travel Sea 1"] = "Qua Biển 1",
+        ["Travel Sea 2"] = "Qua Biển 2",
+        ["Travel Sea 3"] = "Qua Biển 3",
         ["Enable ESP"] = "Bật ESP",
         ["Show Name"] = "Hiện tên",
         ["Show Level"] = "Hiện cấp độ",
@@ -394,7 +405,7 @@ end
 local Window = Library:CreateWindow({
     Title = "SylPhin | PVP",
     SubTitle = "⚔️ Auto Bounty BloxFruits",
-    Theme = "Thanks You <3",
+    Theme = "ThanksYou",
     ToggleKey = Enum.KeyCode.RightShift
 })
 Lang.AdoptWindow(Lang.Snapshot, "SylPhin | PVP", { Library, Window })
@@ -665,6 +676,7 @@ local Settings = {
     VoidFruitM1 = false,
     AutoHaki = true,
     AutoKen = true,
+    AutoDodge = false,
     AutoV3 = true,
     AutoSoru = false,
     GravityTP = true,
@@ -1713,13 +1725,214 @@ local function MoveTo(cf, speed)
     NoclipStart()
 end
 
+--// PRO PVP EVASION & HIT-AND-KITE ENGINE
+RJR.TweenSpeed = 305
+RJR.AntiComboUntil = 0
+RJR.AntiComboGoal = nil
+
+do
+    local LastMonitorHP = nil
+    local LastMonitorChar = nil
+
+    task.spawn(function()
+        while task.wait(0.05) do
+            if not Settings.AutoBounty then
+                LastMonitorHP = nil
+                LastMonitorChar = nil
+                continue
+            end
+
+            local char = LocalPlayer.Character
+            local hum = GetHumanoid(LocalPlayer)
+            local hrp = GetHRP(LocalPlayer)
+
+            if not char or not hum or not hrp or hum.Health <= 0 then
+                LastMonitorHP = nil
+                LastMonitorChar = nil
+                continue
+            end
+
+            if char ~= LastMonitorChar then
+                LastMonitorChar = char
+                LastMonitorHP = hum.Health
+                continue
+            end
+
+            local curHP = hum.Health
+            if LastMonitorHP and (LastMonitorHP - curHP) >= math.max(hum.MaxHealth * 0.11, 1200) then
+                -- Bị dính combo sốc sát thương -> Giật vọt lên trời +55 studs để cắt combo
+                local escapeOffset = Vector3.new(Random:NextNumber(-22, 22), 55, Random:NextNumber(-22, 22))
+                RJR.AntiComboGoal = RJR:SafeGoal(CFrame.new(hrp.Position + escapeOffset), false)
+                RJR.AntiComboUntil = tick() + 1.1
+                NextOffsetRefresh = 0
+            end
+            LastMonitorHP = curHP
+        end
+    end)
+end
+
+local function HasAnySkillReady()
+    local pg = LocalPlayer:FindFirstChild("PlayerGui")
+    local main = pg and pg:FindFirstChild("Main")
+    local ui = main and main:FindFirstChild("Skills")
+    if not ui then return true end
+
+    local groups = {
+        { "Melee", Settings.MeleeSkills },
+        { "Sword", Settings.SwordSkills },
+        { "Blox Fruit", Settings.FruitSkills },
+        { "Gun", Settings.GunSkills },
+    }
+
+    for _, group in ipairs(groups) do
+        local tip, keys = group[1], group[2]
+        if keys and #keys > 0 then
+            local char = LocalPlayer.Character
+            local bp = LocalPlayer:FindFirstChild("Backpack")
+            for _, container in ipairs({ char, bp }) do
+                if container then
+                    for _, tool in ipairs(container:GetChildren()) do
+                        if tool:IsA("Tool") and tool.ToolTip == tip then
+                            local holder = ui:FindFirstChild(tool.Name)
+                            if holder then
+                                for _, k in ipairs(keys) do
+                                    local frame = holder:FindFirstChild(k)
+                                    local title = frame and frame:FindFirstChild("Title")
+                                    local cd = frame and frame:FindFirstChild("Cooldown")
+                                    if title and cd and title.TextColor3 == Color3.new(1, 1, 1)
+                                        and (cd.Size == UDim2.new(0, 0, 1, -1) or cd.Size == UDim2.new(1, 0, 1, -1)) then
+                                        return true
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    return false
+end
+
+local LastProjectileCheck = 0
+local IncomingThreatBoost = 0
+local NextDodgeAt = 0
+local OrbitHeight = 4
+local LastDodgeSide = 0
+
+-- Predict the closest point between a replicated projectile and the player.
+-- This intentionally watches only unanchored BaseParts under _WorldOrigin; it does
+-- not guess at skill names or treat every visual effect as a damaging hitbox.
+local function CheckIncomingProjectiles(myPos)
+    if not Settings.AutoDodge then return end
+
+    local now = tick()
+    if now < NextDodgeAt or now - LastProjectileCheck < 0.08 then return end
+    LastProjectileCheck = now
+
+    local myChar = LocalPlayer.Character
+    local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+    local myVelocity = myRoot and myRoot.AssemblyLinearVelocity or Vector3.zero
+    local origin = Workspace:FindFirstChild("_WorldOrigin")
+    if not origin then return end
+
+    local bestPart, bestTime, bestMiss, bestFuturePos
+    for _, obj in ipairs(origin:GetChildren()) do
+        if obj:IsA("BasePart") and not obj.Anchored
+            and (not myChar or not obj:IsDescendantOf(myChar)) then
+            local projectileVelocity = obj.AssemblyLinearVelocity
+            local relativePosition = obj.Position - myPos
+            local relativeVelocity = projectileVelocity - myVelocity
+            local speedSquared = relativeVelocity:Dot(relativeVelocity)
+            local distance = relativePosition.Magnitude
+
+            if distance <= 85 and projectileVelocity.Magnitude >= 35 and speedSquared > 1 then
+                local closingDot = relativePosition:Dot(relativeVelocity)
+                if closingDot < 0 then
+                    local hitTime = math.clamp(-closingDot / speedSquared, 0, 0.9)
+                    local closest = relativePosition + relativeVelocity * hitTime
+                    local missDistance = closest.Magnitude
+                    if hitTime > 0.025 and missDistance <= 8.5
+                        and (not bestMiss or missDistance < bestMiss) then
+                        bestPart = obj
+                        bestTime = hitTime
+                        bestMiss = missDistance
+                        bestFuturePos = obj.Position + projectileVelocity * math.min(hitTime + 0.25, 1.1)
+                    end
+                end
+            end
+        end
+    end
+
+    if not bestPart then return end
+
+    local targetRoot = CurrentTargetRoot
+    if not targetRoot or not targetRoot.Parent then return end
+
+    -- Pick the side whose orbit destination is farther from the projectile's
+    -- predicted path. Alternate ties so repeated threats do not force one side.
+    local travel = bestPart.AssemblyLinearVelocity
+    local horizontal = Vector3.new(travel.X, 0, travel.Z)
+    if horizontal.Magnitude < 0.01 then return end
+    horizontal = horizontal.Unit
+    local side = Vector3.new(-horizontal.Z, 0, horizontal.X)
+    local radius = 13
+    local candidateA = myPos + side * radius
+    local candidateB = myPos - side * radius
+    local scoreA = (candidateA - bestFuturePos).Magnitude
+    local scoreB = (candidateB - bestFuturePos).Magnitude
+
+    local chosen = side
+    if scoreB > scoreA then
+        chosen = -side
+    elseif math.abs(scoreA - scoreB) < 2 then
+        LastDodgeSide = -LastDodgeSide
+        if LastDodgeSide < 0 then chosen = -side end
+    end
+
+    local orbitOffset = candidateA - targetRoot.Position
+    if chosen ~= side then orbitOffset = candidateB - targetRoot.Position end
+    OffsetAngle = math.atan2(orbitOffset.Z, orbitOffset.X)
+
+    -- Raise the orbit more for a low/ground-level incoming path.
+    local verticalGap = bestPart.Position.Y - myPos.Y
+    if math.abs(verticalGap) < 7 then
+        OrbitHeight = math.max(OrbitHeight, 18)
+    else
+        OrbitHeight = math.max(OrbitHeight, 10)
+    end
+
+    IncomingThreatBoost = now + 0.55
+    NextDodgeAt = now + 0.7
+end
+
 local function RandomOffset()
     local now = tick()
+    local readyToStrike = HasAnySkillReady()
+
     if now >= NextOffsetRefresh then
-        OffsetAngle = Random:NextNumber(0, math.pi * 2)
-        NextOffsetRefresh = now + RJR.OffsetRefresh
+        OffsetAngle = OffsetAngle + Random:NextNumber(1.4, 2.8) * (Random:NextInteger(0, 1) == 0 and 1 or -1)
+        if readyToStrike then
+            -- Đang có chiêu: áp sát tầm đánh chuẩn xác
+            OrbitHeight = Random:NextNumber(2, 6)
+            NextOffsetRefresh = now + 0.28
+        else
+            -- Đang hồi chiêu: bay cao thả diều né AOE
+            OrbitHeight = Random:NextNumber(18, 28)
+            NextOffsetRefresh = now + 0.22
+        end
     end
-    return Vector3.new(math.cos(OffsetAngle) * RJR.OffsetRadius, 0, math.sin(OffsetAngle) * RJR.OffsetRadius)
+
+    local radius = readyToStrike and Random:NextNumber(7, 10) or Random:NextNumber(22, 28)
+    local extraY = (now < IncomingThreatBoost) and 14 or 0
+    local waveY = math.sin(now * 7) * (readyToStrike and 1.5 or 4)
+
+    return Vector3.new(
+        math.cos(OffsetAngle) * radius,
+        OrbitHeight + waveY + extraY,
+        math.sin(OffsetAngle) * radius
+    )
 end
 
 local HopActive
@@ -1750,11 +1963,19 @@ local function ChaseStep()
     Aim.Part = targetRoot
     Aim.Pos = targetRoot.CFrame
 
-    if FleeActive or RJR.VEscapeActive or RJR.GravityTPActive or HopActive() then
+    if FleeActive or RJR.VEscapeActive or RJR.GravityTPActive or RJR.PortalTPActive or HopActive() then
         StopTween()
         NoclipStop()
         return
     end
+
+    -- Ưu tiên giật lên trời thoát combo nếu vừa dính sốc sát thương
+    if tick() < (RJR.AntiComboUntil or 0) and RJR.AntiComboGoal then
+        MoveTo(RJR.AntiComboGoal, RJR:Speed() * 1.45)
+        return
+    end
+
+    CheckIncomingProjectiles(myHRP.Position)
 
     local targetPos = targetRoot.Position
     local vel = Vector3.zero
@@ -2113,10 +2334,19 @@ do
 local function SetupHUD()
 local RE_EXECUTE_URL = "https://raw.githubusercontent.com/ThienbaoSylphin/UI/refs/heads/main/SylPhin_PVP"
 local SCRIPT_START_TICK = tick()
-local RunTimeCarry = tonumber(getgenv and getgenv().AutoBountyRunTime) or 0
+local env = getgenv and getgenv() or {}
+
+local RunTimeCarry = tonumber(env.AutoBountyRunTime) or 0
+local EarnedCarry = tonumber(env.AutoBountyEarned) or 0
+local SessionKills = math.max(math.floor(tonumber(env.AutoBountyKills) or 0), 0)
+local HudScaleValue = math.clamp(tonumber(env.AutoBountyHudScale) or 0.9, 0.65, 1.5)
+local HudCollapsed = env.AutoBountyHudCollapsed == true
+
 local BountyBase = nil
 local BountyPending = nil
-local LastEarned = 0
+local LastBountySnapshot = nil
+local LastKillClock = 0
+local LastKilledUserId = nil
 
 local function GetMyBounty()
     local stats = LocalPlayer:FindFirstChild("leaderstats")
@@ -2143,11 +2373,10 @@ end
 
 local function GetEarnedBounty()
     local current = GetMyBounty()
-    if not current then return LastEarned end
+    if not current then return EarnedCarry end
     local base = GetBountyBase()
-    if base == nil then return LastEarned end
-    LastEarned = current - base
-    return LastEarned
+    if base == nil then return EarnedCarry end
+    return EarnedCarry + (current - base)
 end
 
 local function FormatRunTime(seconds)
@@ -2158,6 +2387,45 @@ local function FormatRunTime(seconds)
     return string.format("%02d:%02d:%02d", h, m, s)
 end
 
+local function FormatSignedBounty(amount)
+    amount = math.floor(tonumber(amount) or 0)
+    if amount > 0 then
+        return "+" .. FormatNumber(amount)
+    elseif amount < 0 then
+        return "-" .. FormatNumber(math.abs(amount))
+    end
+    return "+0"
+end
+
+-- Theo dõi mạng hạ gục (Kills)
+task.spawn(function()
+    local watchedTarget = nil
+    local diedConn = nil
+
+    while task.wait(0.2) do
+        local tg = CurrentTarget
+        if tg ~= watchedTarget then
+            if diedConn then
+                diedConn:Disconnect()
+                diedConn = nil
+            end
+            watchedTarget = tg
+            local hum = tg and tg.Character and tg.Character:FindFirstChildOfClass("Humanoid")
+            if hum then
+                diedConn = hum.Died:Connect(function()
+                    if not Settings.AutoBounty then return end
+                    local uid = tg.UserId
+                    if LastKilledUserId == uid and (tick() - LastKillClock) < 4 then return end
+                    LastKilledUserId = uid
+                    LastKillClock = tick()
+                    SessionKills += 1
+                    if getgenv then getgenv().AutoBountyKills = SessionKills end
+                end)
+            end
+        end
+    end
+end)
+
 local function GetInfoPanelParent()
     local parent
     pcall(function()
@@ -2167,6 +2435,104 @@ local function GetInfoPanelParent()
     local ok, core = pcall(function() return game:GetService("CoreGui") end)
     if ok and core then return core end
     return LocalPlayer:FindFirstChild("PlayerGui")
+end
+
+-- Icon vector màu đen/xám đậm đồng bộ giao diện trắng
+local function BuildVectorIcon(parent, kind)
+    local box = Instance.new("Frame")
+    box.Name = "Icon_" .. kind
+    box.Size = UDim2.new(0, 18, 0, 18)
+    box.BackgroundTransparency = 1
+    box.Parent = parent
+
+    local ink = Color3.fromRGB(22, 24, 30)
+
+    if kind == "Trophy" then
+        local cup = Instance.new("Frame")
+        cup.Position = UDim2.new(0, 4, 0, 2)
+        cup.Size = UDim2.new(0, 10, 0, 8)
+        cup.BackgroundColor3 = ink
+        cup.BorderSizePixel = 0
+        cup.Parent = box
+        Instance.new("UICorner", cup).CornerRadius = UDim.new(0, 3)
+
+        local stem = Instance.new("Frame")
+        stem.Position = UDim2.new(0, 8, 0, 10)
+        stem.Size = UDim2.new(0, 2, 0, 4)
+        stem.BackgroundColor3 = ink
+        stem.BorderSizePixel = 0
+        stem.Parent = box
+
+        local base = Instance.new("Frame")
+        base.Position = UDim2.new(0, 5, 0, 14)
+        base.Size = UDim2.new(0, 8, 0, 2)
+        base.BackgroundColor3 = ink
+        base.BorderSizePixel = 0
+        base.Parent = box
+    elseif kind == "Clock" then
+        local ring = Instance.new("Frame")
+        ring.Position = UDim2.new(0, 2, 0, 2)
+        ring.Size = UDim2.new(0, 14, 0, 14)
+        ring.BackgroundTransparency = 1
+        ring.Parent = box
+        Instance.new("UICorner", ring).CornerRadius = UDim.new(1, 0)
+        local st = Instance.new("UIStroke", ring)
+        st.Thickness = 1.6
+        st.Color = ink
+
+        local h1 = Instance.new("Frame")
+        h1.Position = UDim2.new(0, 8, 0, 5)
+        h1.Size = UDim2.new(0, 1.6, 0, 5)
+        h1.BackgroundColor3 = ink
+        h1.BorderSizePixel = 0
+        h1.Parent = box
+
+        local h2 = Instance.new("Frame")
+        h2.Position = UDim2.new(0, 8, 0, 9)
+        h2.Size = UDim2.new(0, 4, 0, 1.6)
+        h2.BackgroundColor3 = ink
+        h2.BorderSizePixel = 0
+        h2.Parent = box
+    elseif kind == "Swords" then
+        for _, rot in ipairs({ 45, -45 }) do
+            local blade = Instance.new("Frame")
+            blade.AnchorPoint = Vector2.new(0.5, 0.5)
+            blade.Position = UDim2.new(0.5, 0, 0.5, 0)
+            blade.Size = UDim2.new(0, 2, 0, 15)
+            blade.Rotation = rot
+            blade.BackgroundColor3 = ink
+            blade.BorderSizePixel = 0
+            blade.Parent = box
+            Instance.new("UICorner", blade).CornerRadius = UDim.new(1, 0)
+        end
+    elseif kind == "Medal" then
+        local ribbon = Instance.new("Frame")
+        ribbon.Position = UDim2.new(0, 6, 0, 1)
+        ribbon.Size = UDim2.new(0, 6, 0, 5)
+        ribbon.BackgroundColor3 = Color3.fromRGB(115, 122, 135)
+        ribbon.BorderSizePixel = 0
+        ribbon.Parent = box
+
+        local coin = Instance.new("Frame")
+        coin.Position = UDim2.new(0, 3, 0, 5)
+        coin.Size = UDim2.new(0, 12, 0, 12)
+        coin.BackgroundTransparency = 1
+        coin.Parent = box
+        Instance.new("UICorner", coin).CornerRadius = UDim.new(1, 0)
+        local st = Instance.new("UIStroke", coin)
+        st.Thickness = 1.6
+        st.Color = ink
+
+        local dot = Instance.new("Frame")
+        dot.Position = UDim2.new(0, 7, 0, 9)
+        dot.Size = UDim2.new(0, 4, 0, 4)
+        dot.BackgroundColor3 = ink
+        dot.BorderSizePixel = 0
+        dot.Parent = box
+        Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
+    end
+
+    return box
 end
 
 local function CreateInfoPanel()
@@ -2182,72 +2548,242 @@ local function CreateInfoPanel()
     gui.DisplayOrder = 100
     gui.Parent = parent
 
-    local PANEL_COLUMNS = 2
+    local CARD_WIDTH = 276
+    local EXPANDED_HEIGHT = 212
+    local COLLAPSED_HEIGHT = 38
 
-    local bar = Instance.new("Frame")
-    bar.Name = "Bar"
-    bar.AnchorPoint = Vector2.new(0.5, 0)
-    bar.Position = UDim2.new(0.5, 0, 0, 0)
-    bar.Size = UDim2.new(0, 12 + (PANEL_COLUMNS - 1) * 134 + 140, 0, 42)
-    bar.BackgroundColor3 = Color3.fromRGB(18, 18, 18)
-    bar.BackgroundTransparency = 0.15
-    bar.BorderSizePixel = 0
-    bar.Parent = gui
-    Instance.new("UICorner", bar).CornerRadius = UDim.new(0, 8)
+    local card = Instance.new("Frame")
+    card.Name = "SessionCard"
+    card.AnchorPoint = Vector2.new(0.5, 0)
+    card.Position = UDim2.new(0.5, 0, 0, 10)
+    card.Size = UDim2.new(0, CARD_WIDTH, 0, HudCollapsed and COLLAPSED_HEIGHT or EXPANDED_HEIGHT)
+    card.BackgroundColor3 = Color3.fromRGB(252, 252, 254)
+    card.BackgroundTransparency = 0.04
+    card.BorderSizePixel = 0
+    card.ClipsDescendants = true
+    card.Active = true
+    card.Parent = gui
+    Instance.new("UICorner", card).CornerRadius = UDim.new(0, 11)
 
-    local stroke = Instance.new("UIStroke", bar)
-    stroke.Thickness = 1
-    stroke.Color = Color3.fromRGB(70, 70, 70)
+    local cardStroke = Instance.new("UIStroke")
+    cardStroke.Thickness = 1.2
+    cardStroke.Color = Color3.fromRGB(216, 220, 228)
+    cardStroke.Parent = card
 
-    local labels = {}
+    local uiScale = Instance.new("UIScale")
+    uiScale.Name = "HudScale"
+    uiScale.Scale = HudScaleValue
+    uiScale.Parent = card
 
-    local function MakeColumn(index, title)
-        local col = Instance.new("Frame")
-        col.Name = title
-        col.BackgroundTransparency = 1
-        col.Position = UDim2.new(0, 12 + (index - 1) * 134, 0, 4)
-        col.Size = UDim2.new(0, 130, 0, 34)
-        col.Parent = bar
+    -- Thanh tiêu đề trên cùng
+    local header = Instance.new("Frame")
+    header.Name = "Header"
+    header.Size = UDim2.new(1, 0, 0, 38)
+    header.BackgroundTransparency = 1
+    header.Parent = card
 
-        local caption = Instance.new("TextLabel")
-        caption.BackgroundTransparency = 1
-        caption.Position = UDim2.new(0, 0, 0, 0)
-        caption.Size = UDim2.new(1, 0, 0, 14)
-        caption.Font = Enum.Font.GothamMedium
-        caption.Text = title
-        caption.TextSize = 10
-        caption.TextColor3 = Color3.fromRGB(150, 150, 150)
-        caption.TextXAlignment = Enum.TextXAlignment.Left
-        caption.Parent = col
+    local trophy = BuildVectorIcon(header, "Trophy")
+    trophy.Position = UDim2.new(0, 14, 0.5, -9)
 
-        local value = Instance.new("TextLabel")
-        value.Name = "Value"
-        value.BackgroundTransparency = 1
-        value.Position = UDim2.new(0, 0, 0, 14)
-        value.Size = UDim2.new(1, 0, 0, 18)
-        value.Font = Enum.Font.GothamBold
-        value.Text = "-"
-        value.TextSize = 15
-        value.TextColor3 = Color3.fromRGB(255, 255, 255)
-        value.TextXAlignment = Enum.TextXAlignment.Left
-        value.Parent = col
+    local sessionTitle = Instance.new("TextLabel")
+    sessionTitle.Name = "SessionTitle"
+    sessionTitle.BackgroundTransparency = 1
+    sessionTitle.Position = UDim2.new(0, 36, 0, 0)
+    sessionTitle.Size = UDim2.new(0, 105, 1, 0)
+    sessionTitle.Font = Enum.Font.GothamBold
+    sessionTitle.Text = "SESSION"
+    sessionTitle.TextSize = 13
+    sessionTitle.TextColor3 = Color3.fromRGB(18, 20, 26)
+    sessionTitle.TextXAlignment = Enum.TextXAlignment.Left
+    sessionTitle.Parent = header
 
-        labels[title] = value
-        return col
+    -- Mini text hiển thị khi thu gọn card
+    local miniSummary = Instance.new("TextLabel")
+    miniSummary.Name = "MiniSummary"
+    miniSummary.AutoLocalize = false
+    miniSummary.BackgroundTransparency = 1
+    miniSummary.Position = UDim2.new(0, 122, 0, 0)
+    miniSummary.Size = UDim2.new(0, 68, 1, 0)
+    miniSummary.Font = Enum.Font.GothamBold
+    miniSummary.Text = "+0"
+    miniSummary.TextSize = 12
+    miniSummary.TextColor3 = Color3.fromRGB(30, 34, 42)
+    miniSummary.TextXAlignment = Enum.TextXAlignment.Right
+    miniSummary.Visible = HudCollapsed
+    miniSummary.Parent = header
+
+    local function MakeHeaderBtn(text, rightOffset)
+        local btn = Instance.new("TextButton")
+        btn.Name = "Btn_" .. text
+        btn.AnchorPoint = Vector2.new(1, 0.5)
+        btn.Position = UDim2.new(1, rightOffset, 0.5, 0)
+        btn.Size = UDim2.new(0, 22, 0, 22)
+        btn.BackgroundColor3 = Color3.fromRGB(240, 242, 246)
+        btn.BorderSizePixel = 0
+        btn.AutoLocalize = false
+        btn.Font = Enum.Font.GothamBold
+        btn.Text = text
+        btn.TextSize = 13
+        btn.TextColor3 = Color3.fromRGB(24, 26, 32)
+        btn.Parent = header
+        Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+        local st = Instance.new("UIStroke", btn)
+        st.Thickness = 1
+        st.Color = Color3.fromRGB(208, 213, 222)
+        return btn
     end
 
-    MakeColumn(1, "Bounty")
-    MakeColumn(2, "Runtime")
+    local btnZoomOut = MakeHeaderBtn("-", -62)
+    local btnZoomIn = MakeHeaderBtn("+", -37)
+    local btnCollapse = MakeHeaderBtn(HudCollapsed and "□" or "—", -12)
 
-    for i = 1, PANEL_COLUMNS - 1 do
-        local divider = Instance.new("Frame")
-        divider.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
-        divider.BorderSizePixel = 0
-        divider.Position = UDim2.new(0, 6 + i * 134, 0, 8)
-        divider.Size = UDim2.new(0, 1, 0, 26)
-        divider.Parent = bar
+    local function ApplyScale(newScale)
+        HudScaleValue = math.clamp(math.floor(newScale * 100 + 0.5) / 100, 0.65, 1.5)
+        uiScale.Scale = HudScaleValue
+        if getgenv then getgenv().AutoBountyHudScale = HudScaleValue end
     end
 
+    btnZoomOut.MouseButton1Click:Connect(function()
+        ApplyScale(HudScaleValue - 0.1)
+    end)
+    btnZoomIn.MouseButton1Click:Connect(function()
+        ApplyScale(HudScaleValue + 0.1)
+    end)
+
+    -- Vùng nội dung chính
+    local body = Instance.new("Frame")
+    body.Name = "Body"
+    body.Position = UDim2.new(0, 0, 0, 38)
+    body.Size = UDim2.new(1, 0, 0, EXPANDED_HEIGHT - 38)
+    body.BackgroundTransparency = 1
+    body.Visible = not HudCollapsed
+    body.Parent = card
+
+    btnCollapse.MouseButton1Click:Connect(function()
+        HudCollapsed = not HudCollapsed
+        if getgenv then getgenv().AutoBountyHudCollapsed = HudCollapsed end
+        body.Visible = not HudCollapsed
+        miniSummary.Visible = HudCollapsed
+        btnCollapse.Text = HudCollapsed and "□" or "—"
+        card.Size = UDim2.new(0, CARD_WIDTH, 0, HudCollapsed and COLLAPSED_HEIGHT or EXPANDED_HEIGHT)
+    end)
+
+    -- Số tiền thưởng nhận được cỡ lớn (+0)
+    local earnedValue = Instance.new("TextLabel")
+    earnedValue.Name = "EarnedValue"
+    earnedValue.AutoLocalize = false
+    earnedValue.BackgroundTransparency = 1
+    earnedValue.Position = UDim2.new(0, 16, 0, 0)
+    earnedValue.Size = UDim2.new(1, -32, 0, 34)
+    earnedValue.Font = Enum.Font.GothamBlack
+    earnedValue.Text = "+0"
+    earnedValue.TextSize = 30
+    earnedValue.TextColor3 = Color3.fromRGB(15, 17, 22)
+    earnedValue.TextXAlignment = Enum.TextXAlignment.Left
+    earnedValue.Parent = body
+
+    local earnedSub = Instance.new("TextLabel")
+    earnedSub.Name = "EarnedSub"
+    earnedSub.BackgroundTransparency = 1
+    earnedSub.Position = UDim2.new(0, 16, 0, 34)
+    earnedSub.Size = UDim2.new(1, -32, 0, 18)
+    earnedSub.Font = Enum.Font.GothamMedium
+    earnedSub.Text = "Bounty earned"
+    earnedSub.TextSize = 12
+    earnedSub.TextColor3 = Color3.fromRGB(115, 121, 134)
+    earnedSub.TextXAlignment = Enum.TextXAlignment.Left
+    earnedSub.Parent = body
+
+    -- Đường kẻ ngang phân tách
+    local divider = Instance.new("Frame")
+    divider.Name = "Divider"
+    divider.Position = UDim2.new(0, 16, 0, 60)
+    divider.Size = UDim2.new(1, -32, 0, 1)
+    divider.BackgroundColor3 = Color3.fromRGB(228, 231, 238)
+    divider.BorderSizePixel = 0
+    divider.Parent = body
+
+    local labels = {
+        Earned = earnedValue,
+        Mini = miniSummary,
+    }
+
+    local function MakeStatRow(index, iconKind, keyText, defaultVal)
+        local rowY = 70 + (index - 1) * 32
+        local row = Instance.new("Frame")
+        row.Name = "Row_" .. iconKind
+        row.Position = UDim2.new(0, 16, 0, rowY)
+        row.Size = UDim2.new(1, -32, 0, 26)
+        row.BackgroundTransparency = 1
+        row.Parent = body
+
+        local icon = BuildVectorIcon(row, iconKind)
+        icon.Position = UDim2.new(0, 0, 0.5, -9)
+
+        local titleLbl = Instance.new("TextLabel")
+        titleLbl.Name = "Title"
+        titleLbl.BackgroundTransparency = 1
+        titleLbl.Position = UDim2.new(0, 26, 0, 0)
+        titleLbl.Size = UDim2.new(0.58, 0, 1, 0)
+        titleLbl.Font = Enum.Font.GothamMedium
+        titleLbl.Text = keyText
+        titleLbl.TextSize = 13
+        titleLbl.TextColor3 = Color3.fromRGB(75, 82, 95)
+        titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+        titleLbl.Parent = row
+
+        local valLbl = Instance.new("TextLabel")
+        valLbl.Name = "Value"
+        valLbl.AutoLocalize = false
+        valLbl.BackgroundTransparency = 1
+        valLbl.Position = UDim2.new(0.45, 0, 0, 0)
+        valLbl.Size = UDim2.new(0.55, 0, 1, 0)
+        valLbl.Font = Enum.Font.GothamBold
+        valLbl.Text = defaultVal
+        valLbl.TextSize = 13
+        valLbl.TextColor3 = Color3.fromRGB(18, 20, 26)
+        valLbl.TextXAlignment = Enum.TextXAlignment.Right
+        valLbl.Parent = row
+
+        labels[keyText] = valLbl
+    end
+
+    MakeStatRow(1, "Clock", "Time elapsed", "00:00:00")
+    MakeStatRow(2, "Swords", "Kills", "0")
+    MakeStatRow(3, "Medal", "Total bounty", "-")
+
+    -- Kéo thả tự do trên màn hình
+    local UserInputService = game:GetService("UserInputService")
+    local dragging, dragStart, startPos = false, nil, nil
+
+    card.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = card.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                end
+            end)
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
+            or input.UserInputType == Enum.UserInputType.Touch) then
+            local delta = input.Position - dragStart
+            card.Position = UDim2.new(
+                startPos.X.Scale,
+                startPos.X.Offset + delta.X,
+                startPos.Y.Scale,
+                startPos.Y.Offset + delta.Y
+            )
+        end
+    end)
+
+    -- Đồng bộ ngôn ngữ tự động với menu
     Lang.Track(gui)
     return gui, labels
 end
@@ -2267,9 +2803,25 @@ task.spawn(function()
                 InfoPanel, InfoLabels = CreateInfoPanel()
                 if not InfoLabels then return end
             end
+
             local current = GetMyBounty()
-            SetLabelText(InfoLabels["Bounty"], current and FormatNumber(current) or "-")
-            SetLabelText(InfoLabels["Runtime"], FormatRunTime(GetRunTime()))
+            if current then
+                if LastBountySnapshot and current > LastBountySnapshot and (tick() - LastKillClock) > 2.5 then
+                    LastKillClock = tick()
+                    SessionKills += 1
+                    if getgenv then getgenv().AutoBountyKills = SessionKills end
+                end
+                LastBountySnapshot = current
+            end
+
+            local earned = GetEarnedBounty()
+            local signedStr = FormatSignedBounty(earned)
+
+            SetLabelText(InfoLabels.Earned, signedStr)
+            SetLabelText(InfoLabels.Mini, signedStr)
+            SetLabelText(InfoLabels["Time elapsed"], FormatRunTime(GetRunTime()))
+            SetLabelText(InfoLabels["Kills"], FormatNumber(SessionKills))
+            SetLabelText(InfoLabels["Total bounty"], current and FormatNumber(current) or "-")
         end)
         if not ok then
             LastCaughtError = T("Info panel update error")
@@ -2278,14 +2830,21 @@ task.spawn(function()
 end)
 
 local function BuildReExecuteScript()
-    GetEarnedBounty()
+    local earned = GetEarnedBounty()
     local lang = Settings.Language
-    local parts = { "repeat wait() until game:IsLoaded() and game.Players.LocalPlayer", "task.wait(7)", "getgenv().AutoBountyMainLoaded = nil" }
+    local parts = {
+        "repeat wait() until game:IsLoaded() and game.Players.LocalPlayer",
+        "task.wait(7)",
+        "getgenv().AutoBountyMainLoaded = nil"
+    }
     if type(lang) == "string" and lang ~= "" then
         parts[#parts + 1] = string.format("getgenv().Language = %q", lang)
     end
     parts[#parts + 1] = string.format("getgenv().AutoBountyRunTime = %.0f", GetRunTime())
-    parts[#parts + 1] = string.format("getgenv().AutoBountyEarned = %.0f", LastEarned)
+    parts[#parts + 1] = string.format("getgenv().AutoBountyEarned = %.0f", earned)
+    parts[#parts + 1] = string.format("getgenv().AutoBountyKills = %d", SessionKills)
+    parts[#parts + 1] = string.format("getgenv().AutoBountyHudScale = %.2f", HudScaleValue)
+    parts[#parts + 1] = string.format("getgenv().AutoBountyHudCollapsed = %s", tostring(HudCollapsed))
     parts[#parts + 1] = string.format('loadstring(game:HttpGet("%s"))()', RE_EXECUTE_URL)
     return table.concat(parts, "\n") .. "\n"
 end
@@ -3169,216 +3728,6 @@ local function SendSkillKey(key, hold)
     VirtualInputManager:SendKeyEvent(false, code, false, game)
     return true
 end
---// AUTO PORTAL GATEWAY
-local AutoPortalConfig = {
-    Enabled = true,
-    MinDistance = 1200, -- Chỉ dùng Portal khi mục tiêu cách xa hơn mức này
-    Cooldown = 15,
-    SkillHold = 0.25,
-    MenuWait = 2.5,
-    ClickDelay = 0.15,
-}
-
-local GatewayPositions = {
-    ["Haunted Ship"] = Vector3.new(943, 125, 32887),
-    ["Dark Arena"] = Vector3.new(3940, 13, -3489),
-    ["Docks 2"] = Vector3.new(-28, 39, 2701),
-    ["Skull"] = Vector3.new(-2965, 115, -9972),
-    ["Doghouse"] = Vector3.new(-1984, 125, -98),
-    ["Lava"] = Vector3.new(-5224, 174, -5553),
-    ["Raid"] = Vector3.new(-6484, 85, -4872),
-    ["Snow"] = Vector3.new(1216, 429, -4652),
-    ["Colosseum"] = Vector3.new(-1826, 44, 1624),
-    ["Graveyard"] = Vector3.new(-5709, 126, -788),
-    ["Lab"] = Vector3.new(-5560, 224, -5895),
-    ["Mansion"] = Vector3.new(-510, 334, 595),
-    ["Docks 4"] = Vector3.new(-5798, 6, -5008),
-    ["Remote"] = Vector3.new(4780, 8, 2898),
-    ["Docks 1"] = Vector3.new(-934, 9, 1803),
-    ["Winter Castle"] = Vector3.new(5560, 28, -6372),
-    ["Cafe"] = Vector3.new(-375, 73, 366),
-    ["Docks 3"] = Vector3.new(-1956, 6, -2612),
-}
-
-local PortalLastUse = 0
-local PortalBusy = false
-
-local function GetNearestGateway(targetPosition)
-    local nearestName = nil
-    local nearestDistance = math.huge
-
-    for name, position in pairs(GatewayPositions) do
-        local distance = (position - targetPosition).Magnitude
-
-        if distance < nearestDistance then
-            nearestDistance = distance
-            nearestName = name
-        end
-    end
-
-    return nearestName, nearestDistance
-end
-
-local function NormalizeGatewayText(value)
-    return tostring(value or "")
-        :gsub("%s+", " ")
-        :gsub("^%s+", "")
-        :gsub("%s+$", "")
-        :lower()
-end
-
-local function IsGuiVisible(object)
-    local current = object
-
-    while current do
-        if current:IsA("GuiObject") and not current.Visible then
-            return false
-        end
-
-        current = current.Parent
-    end
-
-    return true
-end
-
-local function FindGatewayLabel(destination)
-    local searchRoots = {}
-
-    local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
-    if playerGui then
-        table.insert(searchRoots, playerGui)
-    end
-
-    local coreGui = game:GetService("CoreGui")
-    table.insert(searchRoots, coreGui)
-
-    local expected = NormalizeGatewayText(destination)
-
-    for _, root in ipairs(searchRoots) do
-        for _, object in ipairs(root:GetDescendants()) do
-            if object:IsA("TextLabel")
-                or object:IsA("TextButton") then
-
-                if NormalizeGatewayText(object.Text) == expected
-                    and IsGuiVisible(object)
-                    and object.AbsoluteSize.X > 0
-                    and object.AbsoluteSize.Y > 0 then
-
-                    return object
-                end
-            end
-        end
-    end
-
-    return nil
-end
-
-local function ClickGatewayLabel(label)
-    if not label then
-        return false
-    end
-
-    local position = label.AbsolutePosition
-    local size = label.AbsoluteSize
-
-    local x = position.X + size.X / 2
-    local y = position.Y + size.Y / 2
-
-    VirtualInputManager:SendMouseButtonEvent(
-        x, y, 0, true, game, 0
-    )
-
-    task.wait(0.08)
-
-    VirtualInputManager:SendMouseButtonEvent(
-        x, y, 0, false, game, 0
-    )
-
-    return true
-end
-
-local function FindPortalFruit()
-    local character = LocalPlayer.Character
-    local backpack = LocalPlayer:FindFirstChild("Backpack")
-
-    for _, container in ipairs({character, backpack}) do
-        if container then
-            for _, item in ipairs(container:GetChildren()) do
-                if item:IsA("Tool")
-                    and item.ToolTip == "Blox Fruit"
-                    and item.Name:lower():find("portal", 1, true) then
-                    return item
-                end
-            end
-        end
-    end
-
-    return nil
-end
-
-local function AutoPortalStep()
-    if PortalBusy then return end
-    if tick() - PortalLastUse < AutoPortalConfig.Cooldown then return end
-
-    local targetRoot = CurrentTargetRoot
-    local myRoot = GetHRP(LocalPlayer)
-
-    if not targetRoot or not targetRoot.Parent or not myRoot then
-        return
-    end
-
-    local distance = (targetRoot.Position - myRoot.Position).Magnitude
-
-    if distance < AutoPortalConfig.MinDistance then
-        return
-    end
-
-    local destination = GetNearestGateway(targetRoot.Position)
-    if not destination then return end
-
-    local portalTool = FindPortalFruit()
-    if not portalTool then return end
-
-    PortalBusy = true
-    PortalLastUse = tick()
-
-    local success, err = pcall(function()
-        if not EquipTool(portalTool) then
-            error("Cannot equip Portal")
-        end
-
-        task.wait(0.25)
-
-        -- Portal C mở Gateway
-        SendSkillKey("C", AutoPortalConfig.SkillHold)
-
-        task.wait(AutoPortalConfig.MenuWait)
-
-        -- Tìm ô đảo theo tên hiển thị
-        local label = FindGatewayLabel(destination)
-
-        if not label then
-            error("Cannot find Gateway destination: " .. destination)
-        end
-
-        ClickGatewayLabel(label)
-    end)
-
-    if not success then
-        warn("[AutoPortal] " .. tostring(err))
-    end
-
-    task.wait(AutoPortalConfig.ClickDelay)
-    PortalBusy = false
-end
-
-task.spawn(function()
-    while task.wait(0.5) do
-        if AutoPortalConfig.Enabled then
-            pcall(AutoPortalStep)
-        end
-    end
-end)
 local SkillCastToken = 0
 local LastSkillCastTime = 0
 
@@ -3418,7 +3767,7 @@ local function NextSkillTip()
 end
 
 local function AutoSkillStep()
-    if RJR.GravityTPActive then return end
+    if RJR.GravityTPActive or RJR.PortalTPActive then return end
     local root = CurrentTargetRoot
     local myRoot = GetHRP(LocalPlayer)
     if not root or not root.Parent or not myRoot then return end
@@ -3586,7 +3935,352 @@ do
         end
     end)
 end
+--// AUTO PORTAL GATEWAY
+do
+    local GuiService = game:GetService("GuiService")
+    local Localizer = nil
+    task.spawn(function()
+        pcall(function()
+            Localizer = require(ReplicatedStorage:WaitForChild("Localization"):WaitForChild("AutoLocalizer"))
+        end)
+    end)
 
+    local AutoPortalConfig = {
+        Enabled = true,
+        MinDistance = 1200,
+        MinSaveDistance = 500,
+        Cooldown = 15,      -- Cooldown khi tele thành công
+        FailCooldown = 4,   -- Chờ 4s thử lại nếu chiêu C đang hồi
+        SkillHold = 0.25,
+        MenuWait = 2.5,
+        TeleportWait = 2.0, -- Chờ tối đa 2s để game dịch chuyển xong rồi mới bay tiếp
+    }
+
+    local GatewaysByWorld = {
+        World1 = {
+            ["Starter Island"] = Vector3.new(1071, 16, 1426),
+            ["Jungle"] = Vector3.new(-1612, 36, 149),
+            ["Pirate Village"] = Vector3.new(-1181, 4, 3803),
+            ["Desert"] = Vector3.new(944, 20, 4373),
+            ["Middle Town"] = Vector3.new(-655, 7, 1436),
+            ["Frozen Village"] = Vector3.new(1347, 104, -1319),
+            ["Marine Fortress"] = Vector3.new(-4800, 20, 4300),
+            ["Skylands"] = Vector3.new(-4607, 872, -1667),
+            ["Prison"] = Vector3.new(4875, 5, 734),
+            ["Colosseum"] = Vector3.new(-1427, 7, -2792),
+            ["Magma Village"] = Vector3.new(-5247, 12, 8504),
+            ["Underwater City"] = Vector3.new(61163, 11, 1819),
+            ["Fountain City"] = Vector3.new(5127, 59, 4105),
+        },
+        World2 = {
+            ["Haunted Ship"] = Vector3.new(943, 125, 32887),
+            ["Dark Arena"] = Vector3.new(3940, 13, -3489),
+            ["Docks 2"] = Vector3.new(-28, 39, 2701),
+            ["Skull"] = Vector3.new(-2965, 115, -9972),
+            ["Doghouse"] = Vector3.new(-1984, 125, -98),
+            ["Lava"] = Vector3.new(-5224, 174, -5553),
+            ["Raid"] = Vector3.new(-6484, 85, -4872),
+            ["Snow"] = Vector3.new(1216, 429, -4652),
+            ["Colosseum"] = Vector3.new(-1826, 44, 1624),
+            ["Graveyard"] = Vector3.new(-5709, 126, -788),
+            ["Lab"] = Vector3.new(-5560, 224, -5895),
+            ["Mansion"] = Vector3.new(-510, 334, 595),
+            ["Docks 4"] = Vector3.new(-5798, 6, -5008),
+            ["Remote"] = Vector3.new(4780, 8, 2898),
+            ["Docks 1"] = Vector3.new(-934, 9, 1803),
+            ["Winter Castle"] = Vector3.new(5560, 28, -6372),
+            ["Cafe"] = Vector3.new(-375, 73, 366),
+            ["Docks 3"] = Vector3.new(-1956, 6, -2612),
+        },
+        World3 = {
+            ["Ice Cream Land"] = Vector3.new(-914, 59, -10876),
+            ["Hydra Town"] = Vector3.new(5293, 1005, 375),
+            ["Sea Castle"] = Vector3.new(-5498, 313, -2883),
+            ["Tiki Outpost"] = Vector3.new(-16453, 527, 421),
+            ["Turtle Mansion"] = Vector3.new(-12534, 331, -7834),
+            ["Great Tree"] = Vector3.new(4360, 565, -6146),
+            ["Turtle Mountain"] = Vector3.new(-12843, 844, -10703),
+            ["Haunted Castle"] = Vector3.new(-9502, 142, 5545),
+            ["Port"] = Vector3.new(-331, 20, 5557),
+            ["Peanut Land"] = Vector3.new(-2021, 9, -9957),
+            ["Turtle Entrance"] = Vector3.new(-10146, 331, -8325),
+            ["Hydra Arena"] = Vector3.new(5010, 173, -2004),
+            ["Chocolate Land"] = Vector3.new(365, 126, -12713),
+            ["Cake Land"] = Vector3.new(-2115, 70, -12119),
+            ["Turtle Center"] = Vector3.new(-12024, 331, -9170),
+        }
+    }
+
+    local PortalNextTry = 0
+    local PortalBusy = false
+
+    local function GetCurrentGateways()
+        if game.PlaceId == 2753915549 or game.PlaceId == 85211729168715 then
+            return GatewaysByWorld.World1
+        elseif game.PlaceId == 4442272183 or game.PlaceId == 79091703265657 then
+            return GatewaysByWorld.World2
+        elseif game.PlaceId == 7449423635 or game.PlaceId == 100117331123089 then
+            return GatewaysByWorld.World3
+        end
+        return nil
+    end
+
+    local function GetNearestGateway(targetPosition)
+        local gateways = GetCurrentGateways()
+        if not gateways then return nil, math.huge end
+
+        local nearestName = nil
+        local nearestDistance = math.huge
+
+        for name, position in pairs(gateways) do
+            local distance = (position - targetPosition).Magnitude
+            if distance < nearestDistance then
+                nearestDistance = distance
+                nearestName = name
+            end
+        end
+
+        return nearestName, nearestDistance
+    end
+
+    local function NormalizeGatewayText(value)
+        value = tostring(value or ""):lower()
+        value = value:gsub("<.->", "")
+        value = value:gsub("[%c]", " ")
+        value = value:gsub("%s+", " ")
+        value = value:match("^%s*(.-)%s*$") or ""
+        return value
+    end
+
+    local function MatchesDestination(object, expected)
+        if NormalizeGatewayText(object.Text) == expected then
+            return true
+        end
+        if Localizer and Localizer.getSource then
+            local ok, src = pcall(Localizer.getSource, object)
+            if ok and type(src) == "string" and NormalizeGatewayText(src) == expected then
+                return true
+            end
+        end
+        return false
+    end
+
+    local function IsGuiVisible(object)
+        local current = object
+        while current do
+            if current:IsA("GuiObject") and not current.Visible then
+                return false
+            end
+            if (current:IsA("ScreenGui") or current:IsA("BillboardGui") or current:IsA("SurfaceGui"))
+                and not current.Enabled then
+                return false
+            end
+            current = current.Parent
+        end
+        return true
+    end
+
+    local function FindGatewayLabel(destination)
+        local expected = NormalizeGatewayText(destination)
+        local searchRoots = {}
+
+        local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+        if playerGui then table.insert(searchRoots, playerGui) end
+        pcall(function() table.insert(searchRoots, game:GetService("CoreGui")) end)
+
+        for _, root in ipairs(searchRoots) do
+            for _, object in ipairs(root:GetDescendants()) do
+                if (object:IsA("TextLabel") or object:IsA("TextButton"))
+                    and MatchesDestination(object, expected)
+                    and IsGuiVisible(object) then
+
+                    local clickable = object
+                    local parent = object.Parent
+                    while parent and parent ~= root do
+                        if parent:IsA("TextButton") or parent:IsA("ImageButton") then
+                            clickable = parent
+                            break
+                        end
+                        parent = parent.Parent
+                    end
+
+                    return clickable
+                end
+            end
+        end
+
+        return nil
+    end
+
+    local function ClickGatewayLabel(button)
+        if not button or not button:IsA("GuiObject") or not IsGuiVisible(button) then
+            return false
+        end
+
+        local scroller = button:FindFirstAncestorOfClass("ScrollingFrame")
+        if scroller then
+            pcall(function()
+                local relY = button.AbsolutePosition.Y - scroller.AbsolutePosition.Y + scroller.CanvasPosition.Y
+                scroller.CanvasPosition = Vector2.new(scroller.CanvasPosition.X, math.max(0, relY - 20))
+            end)
+            task.wait(0.05)
+        end
+
+        if type(firesignal) == "function" then
+            pcall(firesignal, button.MouseButton1Click)
+            pcall(firesignal, button.Activated)
+        elseif type(getconnections) == "function" then
+            pcall(function()
+                for _, conn in ipairs(getconnections(button.MouseButton1Click)) do conn:Fire() end
+                for _, conn in ipairs(getconnections(button.Activated)) do conn:Fire() end
+            end)
+        end
+
+        -- Chỉ gửi click chuột nếu menu vẫn đang mở (tránh click đúp khi firesignal đã chọn xong)
+        task.wait(0.05)
+        if IsGuiVisible(button) then
+            local position = button.AbsolutePosition
+            local size = button.AbsoluteSize
+            if size.X > 0 and size.Y > 0 then
+                local inset = GuiService:GetGuiInset()
+                local x = position.X + size.X / 2 + inset.X
+                local y = position.Y + size.Y / 2 + inset.Y
+
+                VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 1)
+                task.wait(0.06)
+                VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 1)
+            end
+        end
+
+        return true
+    end
+
+    local function FindPortalFruit()
+        local character = LocalPlayer.Character
+        local backpack = LocalPlayer:FindFirstChild("Backpack")
+
+        for _, container in ipairs({ character, backpack }) do
+            if container then
+                for _, item in ipairs(container:GetChildren()) do
+                    if item:IsA("Tool")
+                        and item.ToolTip == "Blox Fruit"
+                        and item.Name:lower():find("portal", 1, true) then
+                        local level = item:FindFirstChild("Level")
+                        if not level or level.Value >= 200 then
+                            return item
+                        end
+                    end
+                end
+            end
+        end
+
+        return nil
+    end
+
+    local function AutoPortalStep()
+        if PortalBusy or RJR.PortalTPActive or not Settings.AutoBounty then return end
+        if FleeActive or RJR.VEscapeActive or RJR.GravityTPActive or HopActive() then return end
+        if tick() < PortalNextTry or tick() - LastSkillCastTime < 0.5 then return end
+
+        local targetRoot = CurrentTargetRoot
+        local myRoot = GetHRP(LocalPlayer)
+        if not targetRoot or not targetRoot.Parent or not myRoot then return end
+
+        local distance = (targetRoot.Position - myRoot.Position).Magnitude
+        if distance < AutoPortalConfig.MinDistance then return end
+
+        local destination, nearestDist = GetNearestGateway(targetRoot.Position)
+        if not destination or nearestDist >= (distance - AutoPortalConfig.MinSaveDistance) then
+            return
+        end
+
+        local portalTool = FindPortalFruit()
+        if not portalTool then return end
+
+        PortalBusy = true
+        RJR.PortalTPActive = true
+        LockWeapon("portal-tp", AutoPortalConfig.MenuWait + AutoPortalConfig.TeleportWait + 1)
+        StopTween()
+        NoclipStop()
+
+        -- Giữ nhân vật đứng/lơ lửng yên tại chỗ mà KHÔNG dùng Anchored = true (tránh bị game khóa chiêu C)
+        local holdConn = RunService.Heartbeat:Connect(function()
+            local root = GetHRP(LocalPlayer)
+            local hum = GetHumanoid(LocalPlayer)
+            if root then
+                StopTween()
+                root.AssemblyLinearVelocity = Vector3.zero
+                root.AssemblyAngularVelocity = Vector3.zero
+            end
+            if hum then
+                hum:Move(Vector3.zero)
+            end
+        end)
+
+        local success, err = pcall(function()
+            if not EquipTool(portalTool) then
+                error("Cannot equip Portal")
+            end
+
+            task.wait(0.25)
+            SendSkillKey("C", AutoPortalConfig.SkillHold)
+
+            local label = nil
+            local deadline = tick() + AutoPortalConfig.MenuWait
+            while tick() < deadline do
+                label = FindGatewayLabel(destination)
+                if label then break end
+                task.wait(0.1)
+            end
+
+            if not label then
+                error("Menu chưa mở hoặc không thấy: " .. destination)
+            end
+
+            local beforePos = myRoot.Position
+            if not ClickGatewayLabel(label) then
+                error("Không click được: " .. destination)
+            end
+
+            -- Chờ nhân vật dịch chuyển xong (khoảng cách thay đổi > 250 studs) mới cho bay tiếp
+            local tpDeadline = tick() + AutoPortalConfig.TeleportWait
+            local nudged = false
+            while tick() < tpDeadline do
+                local root = GetHRP(LocalPlayer)
+                if not root or (root.Position - beforePos).Magnitude > 250 then
+                    break
+                end
+                -- Nhích nhẹ 3 studs về phía trước phòng trường hợp cổng Portal mở ngay trước mặt
+                if not nudged and tick() - (tpDeadline - AutoPortalConfig.TeleportWait) > 0.35 then
+                    nudged = true
+                    root.CFrame = root.CFrame * CFrame.new(0, 0, -3)
+                end
+                task.wait(0.1)
+            end
+        end)
+
+        if holdConn then
+            holdConn:Disconnect()
+        end
+
+        if not success then
+            warn("[AutoPortal] " .. tostring(err))
+        end
+
+        PortalNextTry = tick() + (success and AutoPortalConfig.Cooldown or AutoPortalConfig.FailCooldown)
+        WeaponLockUntil = tick()
+        RJR.PortalTPActive = false
+        PortalBusy = false
+    end
+
+    task.spawn(function()
+        while task.wait(0.4) do
+            if AutoPortalConfig.Enabled then
+                SafeCall(AutoPortalStep)
+            end
+        end
+    end)
+end
 local AttackState = {
     FoundRemote = nil,
     FoundRemoteId = nil
@@ -4076,10 +4770,10 @@ local function CreateESP(p)
         if not h then
             h = Instance.new("Highlight")
             h.Name = "ESP_Highlight"
-            h.FillColor = Color3.fromRGB(255, 80, 80)
+            h.FillColor = Color3.fromRGB(255, 65, 85)
             h.OutlineColor = Color3.fromRGB(255, 255, 255)
-            h.FillTransparency = 0.6
-            h.OutlineTransparency = 0.1
+            h.FillTransparency = 0.65
+            h.OutlineTransparency = 0.15
             h.Adornee = char
             h.Parent = char
         end
@@ -4092,106 +4786,371 @@ local function CreateESP(p)
             bill = Instance.new("BillboardGui")
             bill.Name = "ESP_Billboard"
             bill.AlwaysOnTop = true
-            bill.Size = UDim2.new(0, 200, 0, 110)
-            bill.StudsOffset = Vector3.new(0, 4.5, 0)
-            -- The game's localizer reruns on every text change; with many players that kills fps.
+            bill.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+            bill.Size = UDim2.new(0, 340, 0, 80)
+            bill.StudsOffset = Vector3.new(0, 3.8, 0)
             bill.AutoLocalize = false
             bill.Adornee = head
             bill.Parent = head
 
-            local info = Instance.new("TextLabel", bill)
-            info.Name = "InfoLabel"
-            info.AutoLocalize = false
-            info.Size = UDim2.new(1, 0, 0, 80)
-            info.BackgroundTransparency = 1
-            info.TextStrokeTransparency = 0.1
-            info.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
-            info.Font = Enum.Font.GothamBold
-            info.TextSize = Settings.ESP_FontSize
-            info.TextColor3 = Color3.fromRGB(255, 255, 255)
-            info.RichText = true
-            info.TextYAlignment = Enum.TextYAlignment.Bottom
+            local card = Instance.new("Frame")
+            card.Name = "Card"
+            card.AnchorPoint = Vector2.new(0.5, 1)
+            card.Position = UDim2.new(0.5, 0, 1, 0)
+            card.AutomaticSize = Enum.AutomaticSize.XY
+            card.BackgroundColor3 = Color3.fromRGB(16, 19, 25)
+            card.BackgroundTransparency = 0.18
+            card.BorderSizePixel = 0
+            card.Parent = bill
+            Instance.new("UICorner", card).CornerRadius = UDim.new(0, 8)
 
-            local barBG = Instance.new("Frame", bill)
+            local cardStroke = Instance.new("UIStroke")
+            cardStroke.Name = "CardStroke"
+            cardStroke.Thickness = 1.2
+            cardStroke.Transparency = 0.25
+            cardStroke.Color = Color3.fromRGB(45, 52, 65)
+            cardStroke.Parent = card
+
+            -- Vạch màu trạng thái bên cạnh trái
+            local accentBar = Instance.new("Frame")
+            accentBar.Name = "AccentBar"
+            accentBar.Position = UDim2.new(0, 6, 0, 6)
+            accentBar.Size = UDim2.new(0, 4, 1, -12)
+            accentBar.BackgroundColor3 = Color3.fromRGB(255, 65, 85)
+            accentBar.BorderSizePixel = 0
+            accentBar.ZIndex = 2
+            accentBar.Parent = card
+            Instance.new("UICorner", accentBar).CornerRadius = UDim.new(1, 0)
+
+            local content = Instance.new("Frame")
+            content.Name = "Content"
+            content.AutomaticSize = Enum.AutomaticSize.XY
+            content.BackgroundTransparency = 1
+            content.Parent = card
+
+            local pad = Instance.new("UIPadding")
+            pad.PaddingLeft = UDim.new(0, 16)
+            pad.PaddingRight = UDim.new(0, 10)
+            pad.PaddingTop = UDim.new(0, 7)
+            pad.PaddingBottom = UDim.new(0, 7)
+            pad.Parent = content
+
+            local vLayout = Instance.new("UIListLayout")
+            vLayout.FillDirection = Enum.FillDirection.Vertical
+            vLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
+            vLayout.SortOrder = Enum.SortOrder.LayoutOrder
+            vLayout.Padding = UDim.new(0, 5)
+            vLayout.Parent = content
+
+            -- Hàng trên: [TARGET] + Tên + [Lv.] + [PVP] + Khoảng cách
+            local topRow = Instance.new("Frame")
+            topRow.Name = "TopRow"
+            topRow.LayoutOrder = 1
+            topRow.AutomaticSize = Enum.AutomaticSize.XY
+            topRow.BackgroundTransparency = 1
+            topRow.Parent = content
+
+            local hLayout = Instance.new("UIListLayout")
+            hLayout.FillDirection = Enum.FillDirection.Horizontal
+            hLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+            hLayout.SortOrder = Enum.SortOrder.LayoutOrder
+            hLayout.Padding = UDim.new(0, 6)
+            hLayout.Parent = topRow
+
+            local function MakePill(name, order, bgColor, strokeColor, textColor)
+                local pill = Instance.new("Frame")
+                pill.Name = name
+                pill.LayoutOrder = order
+                pill.AutomaticSize = Enum.AutomaticSize.XY
+                pill.BackgroundColor3 = bgColor
+                pill.BackgroundTransparency = 0.15
+                pill.BorderSizePixel = 0
+                pill.Parent = topRow
+                Instance.new("UICorner", pill).CornerRadius = UDim.new(0, 5)
+
+                local st = Instance.new("UIStroke")
+                st.Name = "Stroke"
+                st.Thickness = 1
+                st.Transparency = 0.35
+                st.Color = strokeColor
+                st.Parent = pill
+
+                local p = Instance.new("UIPadding")
+                p.PaddingTop = UDim.new(0, 2)
+                p.PaddingBottom = UDim.new(0, 2)
+                p.PaddingLeft = UDim.new(0, 6)
+                p.PaddingRight = UDim.new(0, 6)
+                p.Parent = pill
+
+                local lbl = Instance.new("TextLabel")
+                lbl.Name = "Label"
+                lbl.AutoLocalize = false
+                lbl.AutomaticSize = Enum.AutomaticSize.XY
+                lbl.BackgroundTransparency = 1
+                lbl.Font = Enum.Font.GothamBold
+                lbl.TextSize = math.max(Settings.ESP_FontSize - 2, 10)
+                lbl.TextColor3 = textColor
+                lbl.Parent = pill
+
+                return pill, lbl, st
+            end
+
+            local targetPill, targetLbl = MakePill(
+                "TargetPill", 1,
+                Color3.fromRGB(64, 44, 10),
+                Color3.fromRGB(255, 184, 0),
+                Color3.fromRGB(255, 200, 55)
+            )
+            targetLbl.Text = "TARGET"
+            targetPill.Visible = false
+
+            local nameLabel = Instance.new("TextLabel")
+            nameLabel.Name = "NameLabel"
+            nameLabel.LayoutOrder = 2
+            nameLabel.AutoLocalize = false
+            nameLabel.AutomaticSize = Enum.AutomaticSize.XY
+            nameLabel.BackgroundTransparency = 1
+            nameLabel.Font = Enum.Font.GothamBold
+            nameLabel.TextSize = Settings.ESP_FontSize
+            nameLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+            nameLabel.Parent = topRow
+
+            local lvPill, lvLbl = MakePill(
+                "LevelPill", 3,
+                Color3.fromRGB(54, 43, 18),
+                Color3.fromRGB(212, 165, 55),
+                Color3.fromRGB(255, 210, 90)
+            )
+
+            local pvpPill, pvpLbl, pvpStroke = MakePill(
+                "PvpPill", 4,
+                Color3.fromRGB(16, 56, 36),
+                Color3.fromRGB(0, 230, 118),
+                Color3.fromRGB(45, 255, 145)
+            )
+
+            local distLabel = Instance.new("TextLabel")
+            distLabel.Name = "DistLabel"
+            distLabel.LayoutOrder = 5
+            distLabel.AutoLocalize = false
+            distLabel.AutomaticSize = Enum.AutomaticSize.XY
+            distLabel.BackgroundTransparency = 1
+            distLabel.Font = Enum.Font.GothamMedium
+            distLabel.TextSize = math.max(Settings.ESP_FontSize - 2, 10)
+            distLabel.TextColor3 = Color3.fromRGB(185, 198, 215)
+            distLabel.Parent = topRow
+            local distPad = Instance.new("UIPadding")
+            distPad.PaddingLeft = UDim.new(0, 4)
+            distPad.Parent = distLabel
+
+            -- Hàng dưới: Thanh máu bo góc kèm số máu căn giữa bên trong
+            local barW = math.max(195, Settings.ESP_FontSize * 15)
+            local barH = math.max(16, Settings.ESP_FontSize + 4)
+
+            local barBG = Instance.new("Frame")
             barBG.Name = "HealthBarBG"
-            barBG.Size = UDim2.new(0, 110, 0, 5)
-            barBG.Position = UDim2.new(0.5, -55, 0, 92)
-            barBG.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+            barBG.LayoutOrder = 2
+            barBG.Size = UDim2.new(0, barW, 0, barH)
+            barBG.BackgroundColor3 = Color3.fromRGB(28, 33, 41)
             barBG.BorderSizePixel = 0
-            local c1 = Instance.new("UICorner", barBG)
-            c1.CornerRadius = UDim.new(1, 0)
+            barBG.ClipsDescendants = true
+            barBG.Parent = content
+            Instance.new("UICorner", barBG).CornerRadius = UDim.new(0, 5)
 
-            local barFG = Instance.new("Frame", barBG)
+            local barFG = Instance.new("Frame")
             barFG.Name = "HealthBarFG"
             barFG.Size = UDim2.new(1, 0, 1, 0)
-            barFG.BackgroundColor3 = Color3.fromRGB(0, 255, 130)
+            barFG.BackgroundColor3 = Color3.fromRGB(34, 197, 94)
             barFG.BorderSizePixel = 0
-            local c2 = Instance.new("UICorner", barFG)
-            c2.CornerRadius = UDim.new(1, 0)
+            barFG.ZIndex = 1
+            barFG.Parent = barBG
+            Instance.new("UICorner", barFG).CornerRadius = UDim.new(0, 5)
+
+            local hpText = Instance.new("TextLabel")
+            hpText.Name = "HealthText"
+            hpText.AutoLocalize = false
+            hpText.Size = UDim2.new(1, 0, 1, 0)
+            hpText.BackgroundTransparency = 1
+            hpText.Font = Enum.Font.GothamBold
+            hpText.TextSize = math.max(Settings.ESP_FontSize - 2, 10)
+            hpText.TextColor3 = Color3.fromRGB(255, 255, 255)
+            hpText.TextStrokeTransparency = 0.45
+            hpText.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+            hpText.ZIndex = 2
+            hpText.Parent = barBG
         end
+
         objs.Billboard = bill
-        objs.Info = bill:FindFirstChild("InfoLabel")
-        objs.BarBG = bill:FindFirstChild("HealthBarBG")
+        objs.Card = bill:FindFirstChild("Card")
+        objs.CardStroke = objs.Card and objs.Card:FindFirstChild("CardStroke")
+        objs.AccentBar = objs.Card and objs.Card:FindFirstChild("AccentBar")
+        local content = objs.Card and objs.Card:FindFirstChild("Content")
+        objs.TopRow = content and content:FindFirstChild("TopRow")
+        objs.TargetPill = objs.TopRow and objs.TopRow:FindFirstChild("TargetPill")
+        objs.TargetLbl = objs.TargetPill and objs.TargetPill:FindFirstChild("Label")
+        objs.NameLabel = objs.TopRow and objs.TopRow:FindFirstChild("NameLabel")
+        objs.LevelPill = objs.TopRow and objs.TopRow:FindFirstChild("LevelPill")
+        objs.LevelLbl = objs.LevelPill and objs.LevelPill:FindFirstChild("Label")
+        objs.PvpPill = objs.TopRow and objs.TopRow:FindFirstChild("PvpPill")
+        objs.PvpLbl = objs.PvpPill and objs.PvpPill:FindFirstChild("Label")
+        objs.PvpStroke = objs.PvpPill and objs.PvpPill:FindFirstChild("Stroke")
+        objs.DistLabel = objs.TopRow and objs.TopRow:FindFirstChild("DistLabel")
+        objs.BarBG = content and content:FindFirstChild("HealthBarBG")
         objs.BarFG = objs.BarBG and objs.BarBG:FindFirstChild("HealthBarFG")
-        objs.Text, objs.TextSize, objs.BarPct, objs.BarShown = nil, nil, nil, nil
+        objs.HpText = objs.BarBG and objs.BarBG:FindFirstChild("HealthText")
+        objs.Cache = {}
     end
 end
 
 -- Only touch GUI properties when the value actually changed.
 do
 local function UpdateESPText(p, objs, hum, hrp, myHRP)
-    local info, barBG, barFG = objs.Info, objs.BarBG, objs.BarFG
-    if info then
-        local parts = {}
-        if Settings.ESP_ShowName then
-            parts[#parts + 1] = "<b>" .. p.Name .. "</b>"
+    local cache = objs.Cache
+    local isTarget = (p == CurrentTarget)
+    local pvpOn = IsPVPEnabled(p)
+    local stateKey = (isTarget and "T" or "") .. (pvpOn and "1" or "0")
+
+    if cache.StateKey ~= stateKey then
+        cache.StateKey = stateKey
+        local accentColor = isTarget and Color3.fromRGB(255, 184, 0)
+            or (pvpOn and Color3.fromRGB(255, 65, 85) or Color3.fromRGB(120, 130, 145))
+
+        if objs.AccentBar then
+            objs.AccentBar.BackgroundColor3 = accentColor
         end
-        if Settings.ESP_ShowLevel then
-            parts[#parts + 1] = '<font color="#FFFFFF">' .. T("Lv. ") .. tostring(GetLevel(p) or "???") .. '</font>'
+        if objs.CardStroke then
+            objs.CardStroke.Color = isTarget and Color3.fromRGB(255, 184, 0) or Color3.fromRGB(45, 52, 65)
         end
-        if Settings.ESP_ShowPVP then
-            if IsPVPEnabled(p) then
-                parts[#parts + 1] = '<font color="#00FF88">' .. T("[ PVP ON ]") .. '</font>'
-            else
-                parts[#parts + 1] = '<font color="#FF4D4D">' .. T("[ PVP OFF ]") .. '</font>'
-            end
-        end
-        local line = ""
-        if Settings.ESP_ShowHealth then
-            line = '<font color="#FFFFFF">' .. T("HP: ") .. math.floor(hum.Health) .. "/" .. math.floor(hum.MaxHealth) .. '</font> '
-        end
-        if Settings.ESP_ShowDistance and myHRP then
-            line = line .. '<font color="#FFFFFF">[' .. math.floor((myHRP.Position - hrp.Position).Magnitude) .. 'm]</font>'
-        end
-        if line ~= "" then parts[#parts + 1] = line end
-        local display = table.concat(parts, "\n")
-        if objs.Text ~= display then
-            objs.Text = display
-            info.Text = display
-        end
-        if objs.TextSize ~= Settings.ESP_FontSize then
-            objs.TextSize = Settings.ESP_FontSize
-            info.TextSize = Settings.ESP_FontSize
+        if objs.Highlight then
+            objs.Highlight.FillColor = accentColor
+            objs.Highlight.OutlineColor = isTarget and Color3.fromRGB(255, 230, 120) or Color3.fromRGB(255, 255, 255)
+            objs.Highlight.FillTransparency = isTarget and 0.45 or (pvpOn and 0.65 or 0.85)
+            objs.Highlight.OutlineTransparency = pvpOn and 0.15 or 0.55
         end
     end
-    if barBG and barFG then
-        local shown = Settings.ESP_ShowHealth
-        if objs.BarShown ~= shown then
-            objs.BarShown = shown
-            barBG.Visible = shown
+
+    if objs.TargetPill and cache.IsTarget ~= isTarget then
+        cache.IsTarget = isTarget
+        objs.TargetPill.Visible = isTarget
+    end
+
+    if objs.NameLabel then
+        local showName = Settings.ESP_ShowName == true
+        if cache.ShowName ~= showName then
+            cache.ShowName = showName
+            objs.NameLabel.Visible = showName
         end
-        if shown then
+        if showName and cache.Name ~= p.Name then
+            cache.Name = p.Name
+            objs.NameLabel.Text = p.Name
+        end
+    end
+
+    if objs.LevelPill and objs.LevelLbl then
+        local showLv = Settings.ESP_ShowLevel == true
+        if cache.ShowLv ~= showLv then
+            cache.ShowLv = showLv
+            objs.LevelPill.Visible = showLv
+        end
+        if showLv then
+            local lvStr = T("Lv. ") .. tostring(GetLevel(p) or "???")
+            if cache.LvStr ~= lvStr then
+                cache.LvStr = lvStr
+                objs.LevelLbl.Text = lvStr
+            end
+        end
+    end
+
+    if objs.PvpPill and objs.PvpLbl and objs.PvpStroke then
+        local showPvp = Settings.ESP_ShowPVP == true
+        if cache.ShowPvp ~= showPvp then
+            cache.ShowPvp = showPvp
+            objs.PvpPill.Visible = showPvp
+        end
+        if showPvp and cache.PvpOn ~= pvpOn then
+            cache.PvpOn = pvpOn
+            if pvpOn then
+                objs.PvpLbl.Text = "PVP"
+                objs.PvpLbl.TextColor3 = Color3.fromRGB(45, 255, 145)
+                objs.PvpPill.BackgroundColor3 = Color3.fromRGB(16, 56, 36)
+                objs.PvpStroke.Color = Color3.fromRGB(0, 230, 118)
+            else
+                objs.PvpLbl.Text = "OFF"
+                objs.PvpLbl.TextColor3 = Color3.fromRGB(255, 105, 105)
+                objs.PvpPill.BackgroundColor3 = Color3.fromRGB(58, 22, 26)
+                objs.PvpStroke.Color = Color3.fromRGB(235, 75, 85)
+            end
+        end
+    end
+
+    if objs.DistLabel then
+        local showDist = (Settings.ESP_ShowDistance == true) and (myHRP ~= nil)
+        if cache.ShowDist ~= showDist then
+            cache.ShowDist = showDist
+            objs.DistLabel.Visible = showDist
+        end
+        if showDist then
+            local distStr = math.floor((myHRP.Position - hrp.Position).Magnitude) .. "m"
+            if cache.DistStr ~= distStr then
+                cache.DistStr = distStr
+                objs.DistLabel.Text = distStr
+            end
+        end
+    end
+
+    local hasTop = isTarget
+        or (Settings.ESP_ShowName == true)
+        or (Settings.ESP_ShowLevel == true)
+        or (Settings.ESP_ShowPVP == true)
+        or ((Settings.ESP_ShowDistance == true) and myHRP ~= nil)
+
+    if objs.TopRow and cache.HasTop ~= hasTop then
+        cache.HasTop = hasTop
+        objs.TopRow.Visible = hasTop
+    end
+
+    local showHp = Settings.ESP_ShowHealth == true
+    if objs.BarBG and objs.BarFG and objs.HpText then
+        if cache.ShowHp ~= showHp then
+            cache.ShowHp = showHp
+            objs.BarBG.Visible = showHp
+        end
+        if showHp then
+            local hpStr = FormatNumber(hum.Health) .. " / " .. FormatNumber(hum.MaxHealth)
+            if cache.HpStr ~= hpStr then
+                cache.HpStr = hpStr
+                objs.HpText.Text = hpStr
+            end
             local pct = math.floor(math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1) * 100 + 0.5) / 100
-            if objs.BarPct ~= pct then
-                objs.BarPct = pct
-                barFG.Size = UDim2.fromScale(pct, 1)
+            if cache.BarPct ~= pct then
+                cache.BarPct = pct
+                objs.BarFG.Size = UDim2.fromScale(pct, 1)
                 if pct > 0.5 then
-                    barFG.BackgroundColor3 = Color3.fromRGB(255 * (1 - pct) * 2, 255, 50)
+                    objs.BarFG.BackgroundColor3 = Color3.fromRGB(math.floor(34 + 220 * (1 - pct) * 2), 197, 94)
                 else
-                    barFG.BackgroundColor3 = Color3.fromRGB(255, 255 * pct * 2, 50)
+                    objs.BarFG.BackgroundColor3 = Color3.fromRGB(239, math.floor(197 * pct * 2), 68)
                 end
             end
         end
+    end
+
+    local fontSize = Settings.ESP_FontSize
+    if cache.FontSize ~= fontSize then
+        cache.FontSize = fontSize
+        local subSize = math.max(fontSize - 2, 10)
+        if objs.NameLabel then objs.NameLabel.TextSize = fontSize end
+        if objs.TargetLbl then objs.TargetLbl.TextSize = subSize end
+        if objs.LevelLbl then objs.LevelLbl.TextSize = subSize end
+        if objs.PvpLbl then objs.PvpLbl.TextSize = subSize end
+        if objs.DistLabel then objs.DistLabel.TextSize = subSize end
+        if objs.HpText then objs.HpText.TextSize = subSize end
+        if objs.BarBG then
+            objs.BarBG.Size = UDim2.new(0, math.max(195, fontSize * 15), 0, math.max(16, fontSize + 4))
+        end
+    end
+
+    if objs.Card then
+        objs.Card.Visible = (hasTop or showHp)
     end
 end
 
@@ -4224,7 +5183,6 @@ end)
 Players.PlayerRemoving:Connect(function(p)
     RemoveESP(p)
 end)
-
 UI["AutoBounty"] = Tabs.Bounty:Toggle({
     Title = T("Auto Bounty"),
     Desc = "",
@@ -4368,6 +5326,19 @@ UI["AutoKen"] = Tabs.Attacks:Toggle({
     Value = Settings.AutoKen,
     Callback = function(v)
         Settings.AutoKen = v
+    end
+})
+
+UI["AutoDodge"] = Tabs.Attacks:Toggle({
+    Title = T("Auto Dodge"),
+    Desc = T("Predict incoming projectiles and dodge with a cooldown during combat chase"),
+    Value = Settings.AutoDodge,
+    Callback = function(v)
+        Settings.AutoDodge = v == true
+        if not Settings.AutoDodge then
+            IncomingThreatBoost = 0
+            NextDodgeAt = 0
+        end
     end
 })
 
@@ -4558,7 +5529,63 @@ UI["SelectTeam"] = Tabs.Bounty:Dropdown({
         end
     end
 })
+AddSeparator(Tabs.Bounty, T("Sea Travel"))
 
+do
+    local SeaList = {
+        {
+            Title = "Travel Sea 1",
+            Remote = "TravelMain",
+            PlaceIds = { [2753915549] = true, [85211729168715] = true }
+        },
+        {
+            Title = "Travel Sea 2",
+            Remote = "TravelDressrosa",
+            PlaceIds = { [4442272183] = true, [79091703265657] = true }
+        },
+        {
+            Title = "Travel Sea 3",
+            Remote = "TravelZou",
+            PlaceIds = { [7449423635] = true, [100117331123089] = true }
+        }
+    }
+
+    for _, sea in ipairs(SeaList) do
+        Tabs.Bounty:Button({
+            Title = T(sea.Title),
+            ActionText = ">",
+            AutoSave = false,
+            Callback = function()
+                if sea.PlaceIds[game.PlaceId] then
+                    Library:Notify({
+                        Type = "Warning",
+                        Title = T(sea.Title),
+                        Content = "Bạn đang ở biển này rồi!",
+                        Duration = 3
+                    })
+                    return
+                end
+
+                Library:Notify({
+                    Type = "Info",
+                    Title = T(sea.Title),
+                    Content = "Đang dịch chuyển sang biển mới...",
+                    Duration = 4
+                })
+
+                if HUD and HUD.QueueAutoReExecute then
+                    pcall(HUD.QueueAutoReExecute)
+                end
+
+                task.spawn(function()
+                    pcall(function()
+                        CommF:InvokeServer(sea.Remote)
+                    end)
+                end)
+            end
+        })
+    end
+end
 local HttpService = game:GetService("HttpService")
 local CONFIG_FOLDER = "AutoBountyMain"
 local LEGACY_CONFIG_FILE = CONFIG_FOLDER .. "/config.json"
