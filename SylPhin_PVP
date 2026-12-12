@@ -2835,15 +2835,15 @@ local function BuildReExecuteScript()
     local parts = {
         "repeat wait() until game:IsLoaded() and game.Players.LocalPlayer",
         "task.wait(7)",
-        "_G.SylPhinPvp = nil",
         "getgenv().AutoBountyMainLoaded = nil"
     }
     if type(lang) == "string" and lang ~= "" then
         parts[#parts + 1] = string.format("getgenv().Language = %q", lang)
     end
-    parts[#parts + 1] = string.format("getgenv().AutoBountyRunTime = %.0f", GetRunTime())
-    parts[#parts + 1] = string.format("getgenv().AutoBountyEarned = %.0f", earned)
-    parts[#parts + 1] = string.format("getgenv().AutoBountyKills = %d", SessionKills)
+    -- Start a fresh session after entering the hopped server.
+    parts[#parts + 1] = "getgenv().AutoBountyRunTime = 0"
+    parts[#parts + 1] = "getgenv().AutoBountyEarned = 0"
+    parts[#parts + 1] = "getgenv().AutoBountyKills = 0"
     parts[#parts + 1] = string.format("getgenv().AutoBountyHudScale = %.2f", HudScaleValue)
     parts[#parts + 1] = string.format("getgenv().AutoBountyHudCollapsed = %s", tostring(HudCollapsed))
     parts[#parts + 1] = string.format('loadstring(game:HttpGet("%s"))()', RE_EXECUTE_URL)
@@ -4348,34 +4348,27 @@ local function PerformFastAttack()
     local char = LocalPlayer.Character
     if not char then return end
     if not (char:FindFirstChildOfClass("Tool") or char:FindFirstChild("EquippedWeapon")) then return end
-    local targets = GetAttackTargets()
-    if #targets == 0 then return end
+
+    local myRoot = GetHRP(LocalPlayer)
+    local targetChar = CurrentTarget and CurrentTarget.Character
+    local targetRoot = targetChar and targetChar:FindFirstChild("HumanoidRootPart")
+    local targetHum = targetChar and targetChar:FindFirstChildOfClass("Humanoid")
+    if not myRoot or not targetRoot or not targetHum or targetHum.Health <= 0 then return end
+
+    if (targetRoot.Position - myRoot.Position).Magnitude > 55 then return end
+
     if not AttackState.AttackRemote then
         AttackState.AttackRemote = Net:WaitForChild("RE/RegisterAttack")
         AttackState.HitRemote = Net:WaitForChild("RE/RegisterHit")
-        AttackState.Seed = Net:FindFirstChild("seed")
     end
-    local mainTarget = targets[1]
-    local hitList = {}
-    for _, target in ipairs(targets) do
-        table.insert(hitList, { target.Model, target.Root })
-    end
+
+    local head = targetChar:FindFirstChild("Head") or targetRoot
+    local hitList = { { targetChar, targetRoot } }
+
     pcall(function()
         AttackState.AttackRemote:FireServer(0)
-        AttackState.HitRemote:FireServer(mainTarget.Head, hitList)
+        AttackState.HitRemote:FireServer(head, hitList)
     end)
-    if AttackState.FoundRemote and AttackState.FoundRemoteId then
-        pcall(function()
-            local seedValue = AttackState.Seed and AttackState.Seed:InvokeServer() or 1
-            local encryptedId = bit32.bxor(AttackState.FoundRemoteId + 909090, seedValue * 2)
-            local rawName = "RE/RegisterHit"
-            local timestamp = math.floor(Workspace:GetServerTimeNow() / 10 % 10) + 1
-            local encryptedName = string.gsub(rawName, ".", function(c)
-                return string.char(bit32.bxor(string.byte(c), timestamp))
-            end)
-            AttackState.FoundRemote:FireServer(encryptedName, encryptedId, mainTarget.Head, hitList)
-        end)
-    end
 end
 
 task.spawn(function()
@@ -4387,7 +4380,7 @@ task.spawn(function()
         local startTime = tick()
         SafeCall(PerformFastAttack)
         local elapsed = tick() - startTime
-        task.wait(math.max(0.16 - elapsed, 0.01))
+        task.wait(math.max(0.12 - elapsed, 0.03))
     end
 end)
 end
