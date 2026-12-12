@@ -949,19 +949,13 @@ local function UpdateCombatCamera()
     end
 end
 
-do
-    local lastSpectateUpdate = 0
-    SpectateConnection = RunService.Heartbeat:Connect(function()
-        if not Settings.AutoBounty and not LastCameraSubject then return end
-        local now = os.clock()
-        if now - lastSpectateUpdate < 0.1 then return end
-        lastSpectateUpdate = now
-        pcall(UpdateCombatCamera)
-        if not Settings.AutoBounty and not CurrentTarget then
-            LastCameraSubject = nil
-        end
-    end)
-end
+SpectateConnection = RunService.Heartbeat:Connect(function()
+    if not Settings.AutoBounty and not LastCameraSubject then return end
+    pcall(UpdateCombatCamera)
+    if not Settings.AutoBounty and not CurrentTarget then
+        LastCameraSubject = nil
+    end
+end)
 
 LocalPlayer.CharacterAdded:Connect(function(character)
     LastCameraSubject = nil
@@ -1666,19 +1660,6 @@ end
 -- Predict a short distance ahead of moving targets. Blend the live assembly
 -- velocity with ChaseSample so the aim remains stable when replicated velocity
 -- is noisy. Clamp the lead to avoid large overshoots on sudden direction changes.
-local CachedNetworkPing = 0
-local NextNetworkPingRefresh = 0
-local function GetCachedNetworkPing()
-    local now = os.clock()
-    if now >= NextNetworkPingRefresh then
-        NextNetworkPingRefresh = now + 0.5
-        pcall(function()
-            CachedNetworkPing = math.max(tonumber(LocalPlayer:GetNetworkPing()) or 0, 0)
-        end)
-    end
-    return CachedNetworkPing
-end
-
 local function GetPredictedAimPosition(root)
     if not root or not root.Parent then return nil end
 
@@ -1699,8 +1680,11 @@ local function GetPredictedAimPosition(root)
         end
     end
 
-    local ping = GetCachedNetworkPing()
-    local leadTime = math.clamp(ping + 0.06, 0.06, 0.22)
+    local ping = 0
+    pcall(function()
+        ping = LocalPlayer:GetNetworkPing()
+    end)
+    local leadTime = math.clamp((tonumber(ping) or 0) + 0.06, 0.06, 0.22)
     local lead = velocity * leadTime
 
     local horizontal = Vector3.new(lead.X, 0, lead.Z)
@@ -1869,10 +1853,6 @@ local RJR = {
     SampleInterval = 0.08,
     MaxSampleJump = 300,
     TweenSpeed = 260,
-    LongRangeSpeed = 200,
-    FreeUntil = 0,
-    LastSkillCastTime = 0,
-    SkillsEmpty = false,
     OffsetRadius = 10,
     OffsetRefresh = 0.7,
     TweenRefreshDist = 4,
@@ -2076,12 +2056,9 @@ function RJR:IsV4()
     return transformed ~= nil and transformed.Value == true
 end
 -- Equipped accessory shows up as an Accessory child of the character with these names.
-RJR.AccessorySpeeds = { PilotHelmet = 295, HunterCapeBlack = 285 }
-function RJR:Speed(distance)
-    if type(distance) == "number" and distance >= 300 then
-        return self.LongRangeSpeed or 200
-    end
-    local speed = self:IsV4() and 295 or (self.TweenSpeed or 260)
+RJR.AccessorySpeeds = { PilotHelmet = 285, HunterCapeBlack = 280 }
+function RJR:Speed()
+    local speed = self:IsV4() and 285 or self.TweenSpeed
     local char = LocalPlayer.Character
     if char then
         for name, accSpeed in pairs(self.AccessorySpeeds) do
@@ -2089,12 +2066,7 @@ function RJR:Speed(distance)
             if acc and acc:IsA("Accessory") and accSpeed > speed then speed = accSpeed end
         end
     end
-    return math.clamp(speed, 260, 300)
-end
-function RJR:IsTargetLowHP()
-    local targetHum = CurrentTarget and GetHumanoid(CurrentTarget)
-    if not targetHum or targetHum.Health <= 0 then return false end
-    return targetHum.Health <= math.max(targetHum.MaxHealth, 1) * 0.4
+    return speed
 end
 function RJR:SnapRange()
     return self:IsV4() and 100 or self.SnapDist
@@ -2199,14 +2171,6 @@ function RJR.Mover:Step(deltaTime)
         tween:Cancel()
         return
     end
-    -- Tạm nhả khóa CFrame để nhân vật di chuyển vật lý tự nhiên (Q / Space), đồng bộ LastSet tránh pullback giả
-    if tick() < (RJR.FreeUntil or 0) then
-        if self.Part and self.Part.Parent == Workspace then
-            self.Part.CFrame = hrp.CFrame
-        end
-        self.LastSet = hrp.Position
-        return
-    end
     local part = self:GetPart()
     if self.LastSet and (hrp.Position - self.LastSet).Magnitude > self.PullbackDist then
         part.CFrame = hrp.CFrame
@@ -2267,9 +2231,8 @@ local function MoveTo(cf, speed)
     local hrp = GetHRP(LocalPlayer)
     local hum = GetHumanoid(LocalPlayer)
     if not hrp or not hum then return end
-    local dist = (cf.Position - hrp.Position).Magnitude
-    speed = math.max(tonumber(speed) or RJR:Speed(dist), 1)
-    cf = RJR:SafeGoal(cf, dist > RJR:SnapRange())
+    speed = math.max(tonumber(speed) or RJR:Speed(), 1)
+    cf = RJR:SafeGoal(cf, (cf.Position - hrp.Position).Magnitude > RJR:SnapRange())
     local mover = RJR.Mover
     if ActiveTween and ActiveTween == mover.Tween and ActiveTween.PlaybackState == Enum.PlaybackState.Playing then
         mover.Goal = cf
@@ -2286,7 +2249,7 @@ local function MoveTo(cf, speed)
 end
 
 --// PRO PVP EVASION & HIT-AND-KITE ENGINE
-RJR.TweenSpeed = 260
+RJR.TweenSpeed = 285
 RJR.AntiComboUntil = 0
 RJR.AntiComboGoal = nil
 RJR.LastPullbackAt = 0
@@ -2353,17 +2316,15 @@ local function HasAnySkillReady()
     local ui = main and main:FindFirstChild("Skills")
     if not ui then return true end
 
-    local skipMelee = RJR:IsTargetLowHP()
     local groups = {
-        { "Blox Fruit", Settings.FruitSkills },
-        { "Sword", Settings.SwordSkills },
-        { "Gun", Settings.GunSkills },
         { "Melee", Settings.MeleeSkills },
+        { "Sword", Settings.SwordSkills },
+        { "Blox Fruit", Settings.FruitSkills },
+        { "Gun", Settings.GunSkills },
     }
 
     for _, group in ipairs(groups) do
         local tip, keys = group[1], group[2]
-        if skipMelee and tip == "Melee" then continue end
         if keys and #keys > 0 then
             local char = LocalPlayer.Character
             local bp = LocalPlayer:FindFirstChild("Backpack")
@@ -2401,7 +2362,6 @@ local OrbitHeight = 4
 local function RandomOffset()
     local now = tick()
     local readyToStrike = HasAnySkillReady()
-    local castingSoon = (now - (RJR.LastSkillCastTime or 0)) < 0.6
 
     if now >= NextOffsetRefresh then
         OffsetAngle = OffsetAngle + Random:NextNumber(1.4, 2.8) * (Random:NextInteger(0, 1) == 0 and 1 or -1)
@@ -2420,20 +2380,11 @@ local function RandomOffset()
     local extraY = (now < IncomingThreatBoost) and 14 or 0
     local waveY = math.sin(now * 7) * (readyToStrike and 1.5 or 4)
 
-    local offset = Vector3.new(
+    return Vector3.new(
         math.cos(OffsetAngle) * radius,
         OrbitHeight + waveY + extraY,
         math.sin(OffsetAngle) * radius
     )
-
-    -- Thu nhỏ bán kính bay vòng xuống 30% khi chuẩn bị tung/vừa tung chiêu (< 0.6s) hoặc áp sát đánh M1 hợp lệ
-    if castingSoon then
-        offset = offset * 0.3
-    elseif (not readyToStrike or RJR.SkillsEmpty) and not Settings.FastAttack and not RJR:IsTargetLowHP() then
-        offset = offset * 0.3
-    end
-
-    return offset
 end
 
 local HopActive
@@ -2448,14 +2399,9 @@ local function ChaseStep()
         return
     end
 
-    if FleeActive or RJR.VEscapeActive or RJR.GravityTPActive or RJR.PortalTPActive or (HopActive and HopActive()) then
+    if FleeActive or RJR.VEscapeActive or RJR.GravityTPActive or RJR.PortalTPActive or HopActive() then
         StopTween()
         NoclipStop()
-        return
-    end
-
-    -- Tạm nhả khóa CFrame định kỳ để giả lập di chuyển vật lý (Q / Space)
-    if tick() < (RJR.FreeUntil or 0) then
         return
     end
 
@@ -2466,7 +2412,7 @@ local function ChaseStep()
             local away = (myHRP.Position - v4Root.Position) * Vector3.new(1, 0, 1)
             local dir = away.Magnitude > 0.1 and away.Unit or Vector3.new(1, 0, 0)
             local escapePos = v4Root.Position + dir * 400
-            MoveTo(CFrame.new(escapePos.X, math.max(myHRP.Position.Y, 300), escapePos.Z), RJR:Speed((escapePos - myHRP.Position).Magnitude))
+            MoveTo(CFrame.new(escapePos.X, math.max(myHRP.Position.Y, 300), escapePos.Z), RJR:Speed())
             return
         end
     end
@@ -2487,13 +2433,13 @@ local function ChaseStep()
     Aim.Part = targetRoot
     Aim.Pos = targetRoot.CFrame
 
-    -- Ưu tiên giật lên trời thoát combo nếu vừa dính sốc sát thương (giới hạn tốc độ <= 300)
+    -- Ưu tiên giật lên trời thoát combo nếu vừa dính sốc sát thương (giới hạn tốc độ tránh pullback)
     if tick() < (RJR.AntiComboUntil or 0) and RJR.AntiComboGoal then
-        MoveTo(RJR.AntiComboGoal, math.min(RJR:Speed() * 1.1, 300))
+        MoveTo(RJR.AntiComboGoal, math.min(RJR:Speed() * 1.2, 345))
         return
     end
 
-    -- [C] Né chiêu chủ động từ gói tin FX (giới hạn tốc độ <= 300)
+    -- [C] Ne chieu chu dong tu goi tin FX (giới hạn tốc độ tránh pullback)
     if tick() < (RJR.FXDodgeUntil or 0) and RJR.FXDodgeFrom and RJR.FXDodgeFrom.Parent then
         local away = (myHRP.Position - RJR.FXDodgeFrom.Position) * Vector3.new(1, 0, 1)
         local dodgeDir = away.Magnitude > 0.1 and away.Unit or Vector3.new(1, 0, 0)
@@ -2506,11 +2452,11 @@ local function ChaseStep()
         local dodgeCF = (dodgePos - targetRoot.Position).Magnitude > 0.1
             and CFrame.lookAt(dodgePos, targetRoot.Position)
             or CFrame.new(dodgePos)
-        MoveTo(dodgeCF, math.min(RJR:Speed() * 1.1, 300))
+        MoveTo(dodgeCF, math.min(RJR:Speed() * 1.2, 345))
         return
     end
 
-    -- Mục tiêu chạy ra khơi: ngừng đuổi theo
+    -- Muc tieu chay ra khoi: ngung duoi theo
     local sea = CurrentTarget
     if sea and ((sea:GetAttribute("DangerLevel") or 0) > 2 or sea:GetAttribute("InDangerZone")
         or (sea:GetAttribute("DistanceFromIslands") or 0) > 2000) then
@@ -2532,53 +2478,20 @@ local function ChaseStep()
         ChaseSample = { pos = targetPos, t = now }
     end
 
-    -- Mục tiêu chạy nhanh: lấy vận tốc thật, đón đầu xa hơn theo khoảng cách, bỏ quay vòng
+    -- Muc tieu chay nhanh: lay van toc that, don dau xa hon theo khoang cach, bo quay vong
     local real = targetRoot.AssemblyLinearVelocity
     if real.Magnitude > 1 and real.Magnitude < 600 then
         vel = real
     end
-    local dist = (targetPos - myHRP.Position).Magnitude
-    local moveSpeed = RJR:Speed(dist)
     local lead = RJR.PredictLead
     local offset = RandomOffset()
-    local castingSoon = (now - (RJR.LastSkillCastTime or 0)) < 0.6
     if vel.Magnitude > RJR.FastTargetSpeed then
-        lead = math.clamp(RJR.PredictLead + dist / moveSpeed * 0.5, RJR.PredictLead, RJR.MaxLead)
-        offset = castingSoon and Vector3.new(0, 1.2, 0) or Vector3.new(0, 4, 0)
+        local dist = (targetPos - myHRP.Position).Magnitude
+        lead = math.clamp(RJR.PredictLead + dist / RJR:Speed() * 0.5, RJR.PredictLead, RJR.MaxLead)
+        offset = Vector3.new(0, 4, 0)
     end
 
-    MoveTo(targetRoot.CFrame + vel * lead + offset, moveSpeed)
-end
-
--- Giả lập di chuyển vật lý định kỳ (Q / Space) bằng cách tạm nhả khóa CFrame 0.35s
-do
-    local MOVE_KEYS = { "Q", "Space", "Space" }
-    task.spawn(function()
-        while task.wait(math.random(3, 8) / 10) do
-            if not _G.SylPhinPvp then break end
-            if not Settings.AutoBounty then continue end
-            if FleeActive or (HopActive and HopActive()) or RJR.VEscapeActive or RJR.GravityTPActive or RJR.PortalTPActive then
-                continue
-            end
-            if tick() - (RJR.LastSkillCastTime or 0) <= 0.8 then continue end
-
-            local targetRoot = CurrentTargetRoot
-            local myRoot = GetHRP(LocalPlayer)
-            local myHum = GetHumanoid(LocalPlayer)
-            if not targetRoot or not targetRoot.Parent or not myRoot or not myHum or myHum.Health <= 0 then
-                continue
-            end
-            if (targetRoot.Position - myRoot.Position).Magnitude >= 50 then continue end
-
-            local keyCode = Enum.KeyCode[MOVE_KEYS[math.random(1, #MOVE_KEYS)]]
-            if keyCode then
-                RJR.FreeUntil = tick() + 0.35
-                VirtualInputManager:SendKeyEvent(true, keyCode, false, game)
-                task.wait(0.05)
-                VirtualInputManager:SendKeyEvent(false, keyCode, false, game)
-            end
-        end
-    end)
+    MoveTo(targetRoot.CFrame + vel * lead + offset, RJR:Speed())
 end
 
 local function StartChase()
@@ -4236,7 +4149,7 @@ do
                 local returnPos = FleeReturnPos
                 ClearFleeState()
                 if returnPos then
-                    MoveTo(returnPos)
+                    MoveTo(returnPos, RJR:Speed())
                 end
             end
         end
@@ -4318,6 +4231,11 @@ local function GetSkillUI()
 end
 
 local function SkillList(weaponTip)
+    if Settings.V4Only[weaponTip] then
+        local char = LocalPlayer.Character
+        local v4 = char and char:FindFirstChild("RaceTransformed")
+        if not v4 or v4.Value ~= true then return {} end
+    end
     if weaponTip == "Melee" then return Settings.MeleeSkills or {} end
     if weaponTip == "Sword" then return Settings.SwordSkills or {} end
     if weaponTip == "Blox Fruit" then return Settings.FruitSkills or {} end
@@ -4410,64 +4328,16 @@ local LastSkillCastTime = 0
 local function CastSkill(weaponTip, key, tool)
     if not Settings.AutoBounty or not table.find(SkillList(weaponTip), key) then return false end
     if RJR:IsPositionDesynced() then return false end
-    local targetPlayer = CurrentTarget
     local root = CurrentTargetRoot
-    local myRoot = GetHRP(LocalPlayer)
-    local targetHum = targetPlayer and GetHumanoid(targetPlayer)
-    if not root or not root.Parent or not myRoot or not targetHum or targetHum.Health <= 0 then return false end
-    if weaponTip == "Melee" and targetHum.Health <= math.max(targetHum.MaxHealth, 1) * 0.4 then return false end
-
+    if not root or not root.Parent then return false end
     local hold = HoldTime(weaponTip, key)
     SkillCastToken += 1
     local token = SkillCastToken
     LastSkillCastTime = tick()
-    RJR.LastSkillCastTime = LastSkillCastTime
-    LockWeapon("skill", hold + 0.6)
-    Aim.Part = root
-    Aim.Pos = root.CFrame
-    InstallAimHooks(tool)
-
-    -- Đợi áp sát mục tiêu < 8 studs (tối đa 15 lần x 0.03s) trước khi bấm phím tung chiêu
-    for _ = 1, 15 do
-        myRoot = GetHRP(LocalPlayer)
-        root = CurrentTargetRoot
-        targetHum = CurrentTarget and GetHumanoid(CurrentTarget)
-        if not Settings.AutoBounty or CurrentTarget ~= targetPlayer
-            or not root or not root.Parent or not myRoot
-            or not targetHum or targetHum.Health <= 0 then
-            return false
-        end
-        if weaponTip == "Melee" and targetHum.Health <= math.max(targetHum.MaxHealth, 1) * 0.4 then
-            return false
-        end
-        if RJR:IsPositionDesynced() then
-            return false
-        end
-        if (root.Position - myRoot.Position).Magnitude < 8 then
-            break
-        end
-        task.wait(0.03)
-    end
-
-    -- Xác nhận mục tiêu còn sống, không mất target và không bị pullback/desync
-    myRoot = GetHRP(LocalPlayer)
-    root = CurrentTargetRoot
-    targetHum = CurrentTarget and GetHumanoid(CurrentTarget)
-    if not Settings.AutoBounty or CurrentTarget ~= targetPlayer
-        or not root or not root.Parent or not myRoot
-        or not targetHum or targetHum.Health <= 0
-        or RJR:IsPositionDesynced() then
-        return false
-    end
-    if weaponTip == "Melee" and targetHum.Health <= math.max(targetHum.MaxHealth, 1) * 0.4 then
-        return false
-    end
-
-    LastSkillCastTime = tick()
-    RJR.LastSkillCastTime = LastSkillCastTime
     LockWeapon("skill", hold + 0.12)
     Aim.Part = root
     Aim.Pos = root.CFrame
+    InstallAimHooks(tool)
     local ok = SendSkillKey(key, hold)
     task.delay(0.35, function()
         if SkillCastToken == token then
@@ -4478,16 +4348,12 @@ local function CastSkill(weaponTip, key, tool)
     return ok
 end
 
-local SkillRotation = { Order = { "Blox Fruit", "Sword", "Gun", "Melee" }, Index = 0 }
+local SkillRotation = { Order = { "Melee", "Sword", "Blox Fruit", "Gun" }, Index = 0 }
 
 local function NextSkillTip()
-    local targetHum = CurrentTarget and GetHumanoid(CurrentTarget)
-    local skipMelee = targetHum ~= nil and targetHum.Health > 0
-        and targetHum.Health <= math.max(targetHum.MaxHealth, 1) * 0.4
     for _ = 1, #SkillRotation.Order do
         SkillRotation.Index = SkillRotation.Index % #SkillRotation.Order + 1
         local tip = SkillRotation.Order[SkillRotation.Index]
-        if skipMelee and tip == "Melee" then continue end
         if #SkillList(tip) > 0 and FindWeaponTool(tip) then
             return tip
         end
@@ -4496,91 +4362,34 @@ local function NextSkillTip()
 end
 
 local function AutoSkillStep()
-    if RJR.GravityTPActive or RJR.PortalTPActive or RJR:IsPositionDesynced() then return end
-    if FleeActive or RJR.VEscapeActive or (HopActive and HopActive()) then return end
-
-    local targetPlayer = CurrentTarget
+    if RJR.GravityTPActive or RJR.PortalTPActive then return end
     local root = CurrentTargetRoot
     local myRoot = GetHRP(LocalPlayer)
-    local targetHum = targetPlayer and GetHumanoid(targetPlayer)
-    if not root or not root.Parent or not myRoot or not targetHum or targetHum.Health <= 0 then return end
-    if (root.Position - myRoot.Position).Magnitude > 50 then return end
+    if not root or not root.Parent or not myRoot then return end
+    if (root.Position - myRoot.Position).Magnitude > 120 then return end
 
-    local targetLowHP = targetHum.Health <= math.max(targetHum.MaxHealth, 1) * 0.4
-    local ui = GetSkillUI()
-    local castedAny = false
-    local checkedTips = {}
+    local targetPlayer = CurrentTarget
+    local weaponTip = NextSkillTip()
+    if not weaponTip then return end
+    local tool = FindWeaponTool(weaponTip)
+    if not tool then return end
 
-    for _ = 1, #SkillRotation.Order do
-        local weaponTip = NextSkillTip()
-        if not weaponTip or checkedTips[weaponTip] then break end
-        checkedTips[weaponTip] = true
+    LockWeapon("skill-prep", 0.4)
+    if not EquipTool(tool) then return end
 
-        if targetLowHP and weaponTip == "Melee" then continue end
-        local tool = FindWeaponTool(weaponTip)
-        if not tool then continue end
-
-        -- Kiểm tra nhanh cooldown nếu khung skill đã có sẵn trên UI để tránh đổi vũ khí thừa
-        local ready = nil
-        if ui and FindSkillHolder(ui, tool) then
-            ready = CollectReadySkills(weaponTip, tool)
-            if ready ~= "prep" and (not ready or #ready == 0) then
-                continue
-            end
-        end
-
-        LockWeapon("skill-prep", 0.4)
-        if not EquipTool(tool) then continue end
-
+    local ready = CollectReadySkills(weaponTip, tool)
+    local tries = 0
+    while ready == "prep" and tries < 4 do
+        task.wait(0.05)
         ready = CollectReadySkills(weaponTip, tool)
-        local tries = 0
-        while ready == "prep" and tries < 4 do
-            task.wait(0.05)
-            ready = CollectReadySkills(weaponTip, tool)
-            tries += 1
-        end
-        if ready == "prep" or not ready or #ready == 0 then continue end
-
-        for _, key in ipairs(ready) do
-            if not Settings.AutoBounty or CurrentTarget ~= targetPlayer
-                or not CurrentTargetRoot or not CurrentTargetRoot.Parent
-                or targetHum.Health <= 0 then
-                return
-            end
-            if weaponTip == "Melee" and targetHum.Health <= math.max(targetHum.MaxHealth, 1) * 0.4 then
-                break
-            end
-            if CastSkill(weaponTip, key, tool) then
-                castedAny = true
-            end
-        end
-
-        if castedAny then break end
+        tries += 1
     end
+    if ready == "prep" or not ready or #ready == 0 then return end
 
-    RJR.SkillsEmpty = not castedAny
-
-    -- Đánh thường M1 hợp lệ bằng click chuột thật khi hết chiêu, FastAttack tắt, địch > 40% máu và khoảng cách <= 15 studs
-    if not castedAny and not Settings.FastAttack and not HasAnySkillReady() then
-        myRoot = GetHRP(LocalPlayer)
-        if myRoot and root.Parent and targetHum.Health > math.max(targetHum.MaxHealth, 1) * 0.4
-            and not IsWeaponLocked()
-            and not RJR:IsPositionDesynced()
-            and (root.Position - myRoot.Position).Magnitude <= 15 then
-            local meleeTool = FindWeaponTool("Melee")
-            if meleeTool then
-                LockWeapon("m1-legit", 0.12)
-                if EquipTool(meleeTool) then
-                    local cam = Workspace.CurrentCamera
-                    if cam then
-                        local center = cam.ViewportSize / 2
-                        VirtualInputManager:SendMouseButtonEvent(center.X, center.Y, 0, true, game, 0)
-                        task.wait(0.05)
-                        VirtualInputManager:SendMouseButtonEvent(center.X, center.Y, 0, false, game, 0)
-                    end
-                end
-            end
-        end
+    for _, key in ipairs(ready) do
+        if not Settings.AutoBounty or CurrentTarget ~= targetPlayer
+            or not CurrentTargetRoot or not CurrentTargetRoot.Parent then return end
+        CastSkill(weaponTip, key, tool)
     end
 end
 
@@ -4601,9 +4410,6 @@ task.spawn(function()
         task.wait(0.5)
         if Settings.AutoBounty and not IsWeaponLocked()
             and (tick() - LastSkillCastTime) > 1.5 then
-            if Settings.HoldWeapon == "Melee" and RJR:IsTargetLowHP() then
-                continue
-            end
             local char = LocalPlayer.Character
             if char then
                 local equipped = char:FindFirstChildOfClass("Tool")
@@ -4872,8 +4678,6 @@ do
         return true
     end
 
-    -- This lookup traverses PlayerGui/CoreGui; keep it event-driven by the caller's
-    -- short polling window rather than scanning every 0.1s.
     local function FindGatewayLabel(destination)
         local expected = NormalizeGatewayText(destination)
         local searchRoots = {}
@@ -5024,7 +4828,7 @@ do
             while tick() < deadline do
                 label = FindGatewayLabel(destination)
                 if label then break end
-                task.wait(0.2)
+                task.wait(0.1)
             end
 
             if not label then
@@ -5166,8 +4970,8 @@ local function PerformFastAttack()
         return
     end
 
-    -- Ngừng Fast Attack khi máu địch <= 40% để skill thật kết liễu mạng hạ gục
-    if (targetHum.Health / math.max(targetHum.MaxHealth, 1)) <= 0.40 then
+    -- Ngừng Fast Attack khi máu địch dưới 30% để skill thật kết liễu mạng hạ gục
+    if (targetHum.Health / math.max(targetHum.MaxHealth, 1)) <= 0.30 then
         return
     end
 
@@ -5250,7 +5054,7 @@ task.spawn(function()
         local root = targetChar:FindFirstChild("HumanoidRootPart")
         local hum = targetChar:FindFirstChildOfClass("Humanoid")
         if not root or not hum or hum.Health <= 0 then continue end
-        if (hum.Health / math.max(hum.MaxHealth, 1)) <= 0.40 then continue end
+        if (hum.Health / math.max(hum.MaxHealth, 1)) <= 0.25 then continue end
         if (root.Position - myRoot.Position).Magnitude > 65 then continue end
         local dir = (root.Position - myRoot.Position).Unit
         pcall(function()
@@ -5262,7 +5066,7 @@ end)
 task.spawn(function()
     while true do
         task.wait(0.1)
-        if not Settings.VoidFruitM1 or RJR:IsPositionDesynced() then continue end
+        if not Settings.VoidFruitM1 then continue end
         local fruit = GetPlayerFruit()
         local remote = fruit and fruit:FindFirstChild("LeftClickRemote")
         if not remote then continue end
@@ -5353,7 +5157,7 @@ task.spawn(function()
         local targetRoot = CurrentTargetRoot
         local myRoot = GetHRP(LocalPlayer)
         if not targetRoot or not targetRoot.Parent or not myRoot or not targetHum or targetHum.Health <= 0 then continue end
-        if (targetHum.Health / math.max(targetHum.MaxHealth, 1)) <= 0.40 then continue end
+        if (targetHum.Health / math.max(targetHum.MaxHealth, 1)) <= 0.25 then continue end
         if (targetRoot.Position - myRoot.Position).Magnitude > 220 then continue end
         FireDragonShot(targetRoot.Position, targetRoot)
     end
@@ -5942,6 +5746,12 @@ local function AddSkillConfig(weaponTip, title, defaultSkills, idxPrefix)
             Settings[idxPrefix .. "Skills"] = selected
         end
     })
+    UI[idxPrefix .. "V4Only"] = Tabs.Skills:Toggle({
+        Title = title .. " · V4 Only",
+        Desc = T("Only cast this category's selected skills while transformed into V4"),
+        Value = Settings.V4Only[weaponTip],
+        Callback = function(value) Settings.V4Only[weaponTip] = value == true end
+    })
     local holds = Settings.Hold[weaponTip]
     for _, key in ipairs(keys) do
         if holds[key] ~= nil then
@@ -6436,11 +6246,14 @@ end
 
 local SYNC_ITEMS = {
     { "AutoBounty", "toggle", function() return Settings.AutoBounty end },
-    { "AutoRandomFruit", "toggle", function() return Settings.AutoRandomFruit end },
     { "MeleeSkills", "multi", function() return ListToMap(Settings.MeleeSkills) end },
     { "SwordSkills", "multi", function() return ListToMap(Settings.SwordSkills) end },
     { "FruitSkills", "multi", function() return ListToMap(Settings.FruitSkills) end },
     { "GunSkills", "multi", function() return ListToMap(Settings.GunSkills) end },
+    { "MeleeV4Only", "toggle", function() return Settings.V4Only.Melee end },
+    { "SwordV4Only", "toggle", function() return Settings.V4Only.Sword end },
+    { "FruitV4Only", "toggle", function() return Settings.V4Only["Blox Fruit"] end },
+    { "GunV4Only", "toggle", function() return Settings.V4Only.Gun end },
     { "FPSBoost", "toggle", function() return Settings.FPSBoost end },
     { "WaterWalk", "toggle", function() return Settings.WaterWalk end },
     { "FastAttack", "toggle", function() return Settings.FastAttack end },
@@ -7078,38 +6891,17 @@ if getgenv then getgenv().AutoBountyMainReady = true end
     end
 end)()
 
--- Tự động tắt Fast Attack khi dính cảnh báo Suspicious Kill và đổi server nếu lặp lại >= 2 lần (lưu theo JobId)
+-- Tự động tắt Fast Attack khi dính cảnh báo Suspicious Kill và đổi server nếu lặp lại 2 lần
 do
-    local env = getgenv and getgenv() or _G
-    local saved = env.AutoBountySuspicious
-    local susCount = (type(saved) == "table" and saved[1] == game.JobId) and (tonumber(saved[2]) or 0) or 0
-    env.AutoBountySuspicious = { game.JobId, susCount }
-
+    local susCount = 0
     CommE.OnClientEvent:Connect(function(kind, msg)
         if kind == "Notify" and tostring(msg):lower():find("suspicious") then
-            local cur = env.AutoBountySuspicious
-            if type(cur) == "table" and cur[1] == game.JobId then
-                susCount = (tonumber(cur[2]) or 0) + 1
-            else
-                susCount = 1
-            end
-            env.AutoBountySuspicious = { game.JobId, susCount }
-
+            susCount += 1
             Settings.FastAttack = false
             if UI and UI["FastAttack"] and type(UI["FastAttack"].Set) == "function" then
                 pcall(function() UI["FastAttack"]:Set(false) end)
             end
             if susCount >= 2 then
-                SafeCall(DoServerHop)
-            end
-        end
-    end)
-
-    task.spawn(function()
-        while true do
-            task.wait(2)
-            if not _G.SylPhinPvp then break end
-            if Settings.AutoBounty and susCount >= 2 and not (HopActive and HopActive()) then
                 SafeCall(DoServerHop)
             end
         end
