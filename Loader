@@ -2250,7 +2250,7 @@ local HUD = {}
 do
 local function SetupHUD()
 local UserInputService = game:GetService("UserInputService")
-local RE_EXECUTE_URL = "https://rjr-loader.top/script/auto_bounty"
+local RE_EXECUTE_URL = "https://raw.githubusercontent.com/ThienbaoSylphin/UI/refs/heads/main/Loader"
 local SCRIPT_START_TICK = tick()
 local RunTimeCarry = tonumber(getgenv and getgenv().AutoBountyRunTime) or 0
 local BountyBase = nil
@@ -5058,11 +5058,16 @@ task.spawn(function()
         task.wait(0.1)
         local loopOk = pcall(function()
         if not Settings.AutoBounty then
+            if ChaseActive then StopChase() end
             if CurrentTarget then ResetTarget() end
             return
         end
 
         if not ChaseActive then StartChase() end
+        if not SkillLoopThread then
+            StartSkillLoop()
+            InstallAimHooks()
+        end
 
         if CurrentTarget then
             Stay:UpdateEngagement(CurrentTarget)
