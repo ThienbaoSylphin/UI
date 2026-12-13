@@ -1,3 +1,130 @@
+getgenv().Config = {
+    AntiLagReceiver = true,
+    AutoBounty = true,
+    AutoDodge = true,
+    AutoEnablePVP = true,
+    AutoFlee = true,
+    AutoFleeHP = 45,
+    AutoHaki = true,
+    AutoKen = true,
+    AutoLoadConfig = true,
+    AutoRandomFruit = true,
+    AutoSaveConfig = true,
+    AutoSoru = true,
+    AutoTurnV3 = true,
+    AutoTurnV4 = true,
+    AvoidV4 = true,
+    AvoidV4Range = 400,
+    ConfigVersion = 2,
+    DodgeSkills = {
+        "CursedDualKatana.X",
+        "CursedDualKatana.Z",
+        "Door.X",
+        "Ghoul.Grab",
+        "Ghoul.Tentacle",
+        "Kitsune.C",
+        "Kitsune.ZTransformed",
+        "Portal.XInit",
+        "SoulGuitar.XChargeUp",
+        "SoulGuitar.Z",
+        "TrueTripleKatana.Skill2",
+    },
+    Dragonstorm = true,
+    DynamicOrbitDash = true,
+    ESP = true,
+    ESP_FontSize = 14,
+    ESP_ShowDistance = true,
+    ESP_ShowHealth = true,
+    ESP_ShowLevel = true,
+    ESP_ShowName = true,
+    ESP_ShowPVP = true,
+    FPSBoost = true,
+    FXAutoDodge = true,
+    FastAttack = false,
+    FruitM1 = true,
+    FruitSkills = {
+        "F",
+        "X",
+        "Z",
+    },
+    GravityTP = true,
+    GunSkills = {
+        "X",
+        "Z",
+    },
+    Hold = {
+        ["Blox Fruit"] = {
+            C = 0.1,
+            F = 0.1,
+            V = 0.1,
+            X = 0.1,
+            Z = 0.1,
+        },
+        Gun = {
+            C = 0.1,
+            F = 0.1,
+            V = 0.1,
+            X = 0.1,
+            Z = 0.1,
+        },
+        Melee = {
+            C = 0.1,
+            F = 0.1,
+            V = 0.1,
+            X = 0.1,
+            Z = 0.1,
+        },
+        Sword = {
+            C = 0.1,
+            F = 0.1,
+            V = 0.1,
+            X = 0.1,
+            Z = 0.1,
+        },
+    },
+    HoldWeapon = "Melee",
+    HopBountyRange = "> 3M",
+    HopPlayerRange = "1-12",
+    HoverOnCooldown = true,
+    Language = "Vietnamese",
+    LockTime = 90,
+    MaxStaySeconds = 360,
+    MaxSuspiciousKills = 2,
+    MeleeSkills = {
+        "C",
+        "X",
+        "Z",
+    },
+    MinLevel = 0.7,
+    SaveDangerousPlayers = true,
+    SelectTeam = "Pirates",
+    ServerRegion = "Singapore",
+    SkipFruits = {
+        "Buddha-Buddha",
+        "Kitsune-Kitsune",
+        "Leopard-Leopard",
+        "Yeti-Yeti",
+    },
+    SkipRace = {
+        "Shark",
+    },
+    SkipRaceV4 = true,
+    SwordSkills = {
+        "X",
+        "Z",
+    },
+    V4Only = {
+        ["Blox Fruit"] = true,
+        Gun = true,
+        Melee = true,
+        Sword = true,
+    },
+    VoidFruitM1 = false,
+    WaterWalk = true,
+    WebhookEnabled = false,
+    WebhookUrl = "",
+}      
+
 ----- SylPhin
 while true do
 	task.wait()
@@ -408,323 +535,12 @@ local InjectedConfig = (function()
     return cfg
 end)()
 
-Lang.Snapshot = Lang.SnapshotGuis()
-
-local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/ThienbaoSylphin/UI/refs/heads/main/SylUI.lua"))()
-
-if type(Library) ~= "table" or type(Library.CreateWindow) ~= "function" then
-    if getgenv then
-        getgenv().AutoBountyMainLoaded = nil
-        getgenv().AutoBountyMainReady = nil
-    end
-    warn("[Auto Bounty] AuraUI returned no CreateWindow API: https://raw.githubusercontent.com/ThienbaoSylphin/UI/refs/heads/main/SylUI.lua")
-    return
-end
-
-local Window = Library:CreateWindow({
-    Title = "SylPhin | PVP",
-    SubTitle = "⚔️ Auto Bounty BloxFruits",
-    Theme = "ThanksYou",
-    ToggleKey = Enum.KeyCode.RightShift
-})
-Lang.AdoptWindow(Lang.Snapshot, "SylPhin | PVP", { Library, Window })
-
+local Library = { Notify = function() end }
 local UI = {}
-
--- Compatibility adapter bridging WindUI tab/widget patterns cleanly onto AuraUI sections & components
-local CreateCompatTab, TabsByIndex
-do
-    TabsByIndex = {}
-    local nextTabIndex = 0
-
-    local origSelectTab = Window.SelectTab
-    Window.SelectTab = function(self, target)
-        if type(target) == "number" and TabsByIndex[target] then
-            return origSelectTab(self, TabsByIndex[target])
-        elseif type(target) == "table" and target._auraTab then
-            return origSelectTab(self, target._auraTab)
-        end
-        return origSelectTab(self, target)
-    end
-
-    local function wrapWidgetHandle(handle)
-        if type(handle) == "table" and type(handle.Set) == "function" and type(handle.Select) ~= "function" then
-            handle.Select = handle.Set
-        end
-        return handle
-    end
-
-    function CreateCompatTab(tabTitle, iconName, iconColor, defaultSectionTitle)
-        nextTabIndex += 1
-        local idx = nextTabIndex
-        local auraTab = Window:CreateTab({
-            Name = tabTitle,
-            Icon = iconName,
-            IconColor = iconColor,
-        })
-        TabsByIndex[idx] = auraTab
-
-        local adapter = {
-            Index = idx,
-            _auraTab = auraTab,
-            _defaultSectionTitle = defaultSectionTitle or tabTitle,
-            _currentSection = nil,
-        }
-
-        local function ensureSection(sectionTitle)
-            if not adapter._currentSection then
-                adapter._currentSection = auraTab:CreateSection(sectionTitle or adapter._defaultSectionTitle)
-            end
-            return adapter._currentSection
-        end
-
-        function adapter:Section(cfg)
-            cfg = type(cfg) == "table" and cfg or { Title = tostring(cfg or adapter._defaultSectionTitle) }
-            local sec = auraTab:CreateSection(cfg.Title or adapter._defaultSectionTitle)
-            adapter._currentSection = sec
-            if type(cfg.Desc) == "string" and #cfg.Desc > 0 then
-                sec:CreateLabel({
-                    Text = cfg.Desc,
-                    Icon = "info",
-                })
-            end
-            return sec
-        end
-
-        function adapter:Toggle(cfg)
-            cfg = cfg or {}
-            local sec = ensureSection()
-            return wrapWidgetHandle(sec:CreateToggle({
-                Name = cfg.Title or cfg.Name or "Toggle",
-                Description = cfg.Desc or cfg.Description,
-                Default = cfg.Value == true,
-                Callback = cfg.Callback,
-            }))
-        end
-
-        function adapter:Slider(cfg)
-            cfg = cfg or {}
-            local sec = ensureSection()
-            local valCfg = type(cfg.Value) == "table" and cfg.Value or {}
-            return wrapWidgetHandle(sec:CreateSlider({
-                Name = cfg.Title or cfg.Name or "Slider",
-                Description = cfg.Desc or cfg.Description,
-                Min = valCfg.Min or cfg.Min or 0,
-                Max = valCfg.Max or cfg.Max or 100,
-                Default = valCfg.Default ~= nil and valCfg.Default or (cfg.Default or valCfg.Min or 0),
-                Increment = cfg.Step or cfg.Increment or 1,
-                Callback = cfg.Callback,
-            }))
-        end
-
-        function adapter:Dropdown(cfg)
-            cfg = cfg or {}
-            local sec = ensureSection()
-            if cfg.Multi == true then
-                return wrapWidgetHandle(sec:CreateMultiDropdown({
-                    Name = cfg.Title or cfg.Name or "Multi Dropdown",
-                    Options = cfg.Values or cfg.Options or {},
-                    Default = cfg.Value or cfg.Default,
-                    Searchable = cfg.Searchable,
-                    Callback = cfg.Callback,
-                }))
-            else
-                return wrapWidgetHandle(sec:CreateDropdown({
-                    Name = cfg.Title or cfg.Name or "Dropdown",
-                    Options = cfg.Values or cfg.Options or {},
-                    Default = cfg.Value or cfg.Default,
-                    AllowNone = cfg.AllowNone == true,
-                    Searchable = cfg.Searchable,
-                    Callback = cfg.Callback,
-                }))
-            end
-        end
-
-        function adapter:Button(cfg)
-            cfg = cfg or {}
-            local sec = ensureSection()
-            return wrapWidgetHandle(sec:CreateButton({
-                Name = cfg.Title or cfg.Name or "Button",
-                Description = cfg.Desc or cfg.Description,
-                ActionText = cfg.ActionText or "Run",
-                Callback = cfg.Callback,
-            }))
-        end
-        function adapter:Input(cfg)
-            cfg = cfg or {}
-            local sec = ensureSection()
-            local createFn = sec.CreateInput or sec.CreateTextbox
-            if type(createFn) == "function" then
-                return wrapWidgetHandle(createFn(sec, {
-                    Name = cfg.Title or cfg.Name or "Input",
-                    Description = cfg.Desc or cfg.Description,
-                    Placeholder = cfg.Placeholder or "Nhập nội dung...",
-                    Default = cfg.Value or cfg.Default or "",
-                    Callback = cfg.Callback,
-                }))
-            end
-
-            -- Dự phòng nếu thư viện UI không có CreateInput
-            local boxFrame = Instance.new("Frame")
-            boxFrame.Name = "WebhookInputFrame"
-            boxFrame.Size = UDim2.new(1, 0, 0, 36)
-            boxFrame.BackgroundColor3 = Color3.fromRGB(28, 30, 38)
-            boxFrame.BorderSizePixel = 0
-            boxFrame.LayoutOrder = sec:NextOrder()
-            boxFrame.Parent = sec.Content
-            Instance.new("UICorner", boxFrame).CornerRadius = UDim.new(0, 8)
-
-            local tb = Instance.new("TextBox")
-            tb.Size = UDim2.new(1, -16, 1, 0)
-            tb.Position = UDim2.new(0, 8, 0, 0)
-            tb.BackgroundTransparency = 1
-            tb.ClearTextOnFocus = false
-            tb.Font = Enum.Font.Gotham
-            tb.TextSize = 13
-            tb.TextColor3 = Color3.fromRGB(240, 240, 245)
-            tb.PlaceholderColor3 = Color3.fromRGB(140, 145, 160)
-            tb.PlaceholderText = cfg.Placeholder or "Dán link Discord Webhook..."
-            tb.Text = tostring(cfg.Value or "")
-            tb.TextXAlignment = Enum.TextXAlignment.Left
-            tb.Parent = boxFrame
-
-            tb.FocusLost:Connect(function()
-                if type(cfg.Callback) == "function" then
-                    pcall(cfg.Callback, tb.Text)
-                end
-            end)
-
-            return {
-                Set = function(_, val) tb.Text = tostring(val or "") end
-            }
-        end
-
-        function adapter:Paragraph(cfg)
-            cfg = cfg or {}
-            local sec = ensureSection()
-            local uiElements = {}
-
-            if cfg.Thumbnail ~= nil then
-                local thumb = Instance.new("Frame")
-                thumb.Name = "BannerThumbnail"
-                thumb.Size = UDim2.new(1, 0, 0, tonumber(cfg.ThumbnailSize) or 120)
-                thumb.BackgroundColor3 = Color3.fromRGB(8, 9, 12)
-                thumb.BorderSizePixel = 0
-                thumb.ClipsDescendants = true
-                thumb.LayoutOrder = sec:NextOrder()
-                thumb.Parent = sec.Content
-                local corner = Instance.new("UICorner")
-                corner.CornerRadius = UDim.new(0, 10)
-                corner.Parent = thumb
-                uiElements.Thumbnail = thumb
-            end
-
-            local para = sec:CreateParagraph({
-                Title = cfg.Title or "Info",
-                Content = cfg.Desc or cfg.Content or "",
-            })
-
-            if type(cfg.Buttons) == "table" then
-                for _, btnCfg in ipairs(cfg.Buttons) do
-                    if type(btnCfg) == "table" then
-                        sec:CreateButton({
-                            Name = btnCfg.Title or btnCfg.Name or "Action",
-                            Description = btnCfg.Desc,
-                            ActionText = btnCfg.ActionText or "Copy",
-                            Callback = btnCfg.Callback,
-                        })
-                    end
-                end
-            end
-
-            return {
-                UIElements = uiElements,
-                Paragraph = para,
-            }
-        end
-
-        return adapter
-    end
-end
-
-local Tabs = {
-    Discord = CreateCompatTab("Discord", "sparkles", Color3.fromRGB(155, 81, 224), "Discord"),
-    Bounty = CreateCompatTab(T("Auto Bounty"), "layers", Color3.fromRGB(56, 152, 236), T("Auto Bounty")),
-    Fruit = CreateCompatTab(T("Fruit"), "apple", Color3.fromRGB(46, 184, 92), T("Fruit")),
-    Skills = CreateCompatTab(T("Skill Config"), "sliders", Color3.fromRGB(234, 140, 21), T("Skill Config")),
-    Attacks = CreateCompatTab(T("Combat Settings"), "shield", Color3.fromRGB(46, 184, 92), T("Combat Settings")),
-    ESP = CreateCompatTab("ESP", "eye", Color3.fromRGB(56, 152, 236), "ESP"),
-    Server = CreateCompatTab(T("Server"), "clock", Color3.fromRGB(234, 140, 21), T("Server")),
-    Settings = CreateCompatTab(T("Settings"), "settings", Color3.fromRGB(155, 81, 224), T("Settings")),
-}
-
-local AutoSaveStatus = { Tabs = 0, Wrapped = 0, Buttons = 0, Failed = {} }
-
-local WIDGET_METHODS = { "Toggle", "Slider", "Dropdown", "Button" }
-
-local function WrapTabForAutoSave(tab)
-    local wrapped = 0
-    for _, name in ipairs(WIDGET_METHODS) do
-        local original = tab[name]
-        if type(original) == "function" then
-            tab[name] = function(self, config, ...)
-                if type(config) == "table" and type(config.Callback) == "function"
-                    and config.AutoSave ~= false then
-                    local userCallback = config.Callback
-                    config.Callback = function(...)
-                        local results = table.pack(pcall(userCallback, ...))
-                        local ok, err = results[1], results[2]
-                        if not ok then
-                            LastCaughtError = T("Widget callback error: ") .. tostring(err)
-                        end
-                        if not ConfigLoading and SaveConfig then
-                            SaveConfig(true)
-                        end
-                        if not ok then error(err, 0) end
-                        return table.unpack(results, 2, results.n)
-                    end
-                    if name == "Button" then
-                        AutoSaveStatus.Buttons += 1
-                    else
-                        AutoSaveStatus.Wrapped += 1
-                    end
-                end
-                return original(self, config, ...)
-            end
-            wrapped += 1
-        end
-    end
-    return wrapped
-end
-
-for _, tab in pairs(Tabs) do
-    local ok, err = pcall(WrapTabForAutoSave, tab)
-    if ok then
-        AutoSaveStatus.Tabs += 1
-    else
-        table.insert(AutoSaveStatus.Failed, tostring(err))
-    end
-end
-
-ConfigLoading = true
-
-local function AddSeparator(tab, title)
-    return tab:Section({ Title = title or "──────" })
-end
-
-do
-    local required = { "Section", "Toggle", "Slider", "Dropdown", "Button" }
-    local missing = {}
-    for _, name in ipairs(required) do
-        if type(Tabs.Settings[name]) ~= "function" then
-            table.insert(missing, name)
-        end
-    end
-    AutoSaveStatus.Missing = #missing > 0 and table.concat(missing, ", ") or nil
-end
+ConfigLoading = false
 
 local Settings = {
-    AutoBounty = false,
+    AutoBounty = true,
     AutoRandomFruit = false,
     MeleeSkills = { "Z", "X", "C" },
     SwordSkills = { "Z", "X" },
@@ -768,8 +584,8 @@ local Settings = {
     ServerRegion = "Singapore",
     HopPlayerRange = "1-12",
     HopBountyRange = "> 3M",
-    AutoLoadConfig = true,
-    AutoSaveConfig = true,
+    AutoLoadConfig = false,
+    AutoSaveConfig = false,
     SelectTeam = "Pirates",
     MaxStaySeconds = 360,
     Language = "English",
@@ -5851,37 +5667,6 @@ local function StopAutoRandomFruit()
     AutoRandomFruitState.Running = false
 end
 
-UI["AutoBounty"] = Tabs.Bounty:Toggle({
-    Title = T("Auto Bounty"),
-    Desc = "",
-    Value = Settings.AutoBounty,
-    Callback = function(value)
-        Settings.AutoBounty = value
-        if value then
-            TargetLockStart = tick()
-            StartChase()
-            StartSkillLoop()
-            InstallAimHooks()
-        else
-            StopChase()
-            ResetTarget()
-        end
-    end
-})
-
-UI["AutoRandomFruit"] = Tabs.Fruit:Toggle({
-    Title = T("Auto Random Fruit"),
-    Desc = T("Rolls the Blox Fruit Gacha whenever the cooldown is up"),
-    Value = Settings.AutoRandomFruit,
-    Callback = function(value)
-        Settings.AutoRandomFruit = value == true
-        if Settings.AutoRandomFruit then
-            StartAutoRandomFruit()
-        else
-            StopAutoRandomFruit()
-        end
-    end
-})
 
 -- Reconcile the worker after config loading, even if the UI library updates
 -- widget values without invoking their callbacks.
@@ -5902,1054 +5687,26 @@ task.spawn(function()
 end)
 end
 
-local WeaponSkillKeys = {
-    Melee      = { "Z", "X", "C" },
-    Sword      = { "Z", "X" },
-    ["Blox Fruit"] = { "Z", "X", "C", "V", "F" },
-    Gun        = { "Z", "X" }
-}
-
-local function AddSkillConfig(weaponTip, title, defaultSkills, idxPrefix)
-    local keys = WeaponSkillKeys[weaponTip]
-    Tabs.Skills:Section({ Title = title })
-    UI[idxPrefix .. "Skills"] = Tabs.Skills:Dropdown({
-        Title = title .. " Skills",
-        Values = keys,
-        Multi = true,
-        AllowNone = true,
-        Value = defaultSkills,
-        Callback = function(value)
-            local selected = {}
-            if type(value) == "table" then
-                for key, on in pairs(value) do
-                    if on == true then
-                        table.insert(selected, key)
-                    elseif type(on) == "string" then
-                        table.insert(selected, on)
-                    end
-                end
-            elseif type(value) == "string" then
-                local current = {}
-                for _, key in ipairs(Settings[idxPrefix .. "Skills"] or {}) do
-                    current[key] = true
-                end
-                current[value] = not current[value]
-                for key, on in pairs(current) do
-                    if on then table.insert(selected, key) end
-                end
-            end
-            table.sort(selected)
-            Settings[idxPrefix .. "Skills"] = selected
-        end
-    })
-    local holds = Settings.Hold[weaponTip]
-    for _, key in ipairs(keys) do
-        if holds[key] ~= nil then
-            UI[idxPrefix .. "Hold" .. key] = Tabs.Skills:Slider({
-                Title = title .. " " .. key .. " Charge",
-                Value = { Min = 0.1, Max = 1, Default = holds[key] },
-                Step = 0.1,
-                IsTextbox = true,
-                Callback = function(value)
-                    holds[key] = math.clamp(math.floor(value * 10 + 0.5) / 10, 0.1, 1)
-                end
-            })
-        end
-    end
-end
-
-AddSkillConfig("Melee", T("Melee"), { "Z", "X", "C" }, "Melee")
-AddSkillConfig("Sword", T("Sword"), { "Z", "X" }, "Sword")
-AddSkillConfig("Blox Fruit", T("Fruit"), { "X" }, "Fruit")
-AddSkillConfig("Gun", T("Gun"), { "Z", "X" }, "Gun")
-
-UI["FastAttack"] = Tabs.Attacks:Toggle({
-    Title = T("Fast Attack"),
-    Value = Settings.FastAttack,
-    Callback = function(value)
-        Settings.FastAttack = value
-    end
-})
-
-UI["FruitM1"] = Tabs.Attacks:Toggle({
-    Title = T("Fruit M1"),
-    Value = false,
-    Callback = function(value)
-        Settings.FruitM1 = value
-    end
-})
-
-UI["Dragonstorm"] = Tabs.Attacks:Toggle({
-    Title = T("Dragonstorm"),
-    Value = false,
-    Callback = function(value)
-        Settings.Dragonstorm = value
-    end
-})
-
-UI["VoidFruitM1"] = Tabs.Attacks:Toggle({
-    Title = T("Void Fruit M1"),
-    Value = false,
-    Callback = function(value)
-        Settings.VoidFruitM1 = value
-    end
-})
-
-AddSeparator(Tabs.Attacks, T("Combat Assist"))
-
-UI["AutoEnablePVP"] = Tabs.Attacks:Toggle({
-    Title = T("Auto Enable PvP"),
-    Value = Settings.AutoEnablePVP,
-    Callback = function(v)
-        Settings.AutoEnablePVP = v
-    end
-})
-
-UI["AutoHaki"] = Tabs.Attacks:Toggle({
-    Title = T("Auto Buso"),
-    Desc = "",
-    Value = Settings.AutoHaki,
-    Callback = function(v)
-        Settings.AutoHaki = v
-    end
-})
-
-UI["AutoKen"] = Tabs.Attacks:Toggle({
-    Title = T("Auto Ken"),
-    Desc = "",
-    Value = Settings.AutoKen,
-    Callback = function(v)
-        Settings.AutoKen = v
-    end
-})
-
-UI["AutoTurnV3"] = Tabs.Attacks:Toggle({
-    Title = T("Auto V3"),
-    Desc = T("Auto use race V3 ability"),
-    Value = Settings.AutoTurnV3,
-    Callback = function(v)
-        Settings.AutoTurnV3 = v == true
-    end
-})
-
-UI["AutoTurnV4"] = Tabs.Attacks:Toggle({
-    Title = T("Auto V4"),
-    Desc = T("Auto activate race V4 when energy is full in combat"),
-    Value = Settings.AutoTurnV4,
-    Callback = function(v)
-        Settings.AutoTurnV4 = v == true
-    end
-})
-
-UI["AutoSoru"] = Tabs.Attacks:Toggle({
-    Title = T("Auto Soru"),
-    Desc = "",
-    Value = Settings.AutoSoru,
-    Callback = function(v)
-        Settings.AutoSoru = v
-    end
-})
-
-UI["GravityTP"] = Tabs.Attacks:Toggle({
-    Title = T("Gravity F Teleport"),
-    Desc = T("With Gravity fruit, uses F to teleport to targets over 1000 studs away, then cancels the flight"),
-    Value = Settings.GravityTP,
-    Callback = function(v)
-        Settings.GravityTP = v
-    end
-})
-
-UI["AutoFlee"] = Tabs.Attacks:Toggle({
-    Title = T("Auto Flee"),
-    Desc = "",
-    Value = Settings.AutoFlee,
-    Callback = function(v)
-        Settings.AutoFlee = v
-    end
-})
-
-UI["AutoFleeHP"] = Tabs.Attacks:Slider({
-    Title = T("Flee HP threshold (%)"),
-    Value = { Min = 1, Max = 100, Default = Settings.AutoFleeHP },
-    Step = 1,
-    IsTextbox = true,
-    Callback = function(v)
-        Settings.AutoFleeHP = v
-    end
-})
-
-UI["FXAutoDodge"] = Tabs.Attacks:Toggle({
-    Title = "Auto Dodge",
-    Desc = "Né chiêu khống chế trực tiếp từ gói tin Remotes.FX",
-    Value = Settings.FXAutoDodge,
-    Callback = function(v) Settings.FXAutoDodge = v == true end
-})
-
-do
-    local function ParseMultiSelect(value, currentList)
-        local selected = {}
-        if type(value) == "table" then
-            for key, on in pairs(value) do
-                if on == true then
-                    table.insert(selected, key)
-                elseif type(on) == "string" then
-                    table.insert(selected, on)
-                end
-            end
-        elseif type(value) == "string" then
-            local map = {}
-            for _, item in ipairs(currentList or {}) do map[item] = true end
-            map[value] = not map[value]
-            for key, on in pairs(map) do
-                if on then table.insert(selected, key) end
-            end
-        end
-        table.sort(selected)
-        return selected
-    end
-
-    local function MergeOptions(base, current)
-        local outList, seen = {}, {}
-        for _, v in ipairs(base) do
-            if not seen[v] then seen[v] = true; outList[#outList + 1] = v end
-        end
-        for _, v in ipairs(current or {}) do
-            if not seen[v] then seen[v] = true; outList[#outList + 1] = v end
-        end
-        return outList
-    end
-
-    Stay.ParseMultiSelect = ParseMultiSelect
-    Stay.MergeOptions = MergeOptions
-
-    UI["DodgeSkills"] = Tabs.Attacks:Dropdown({
-        Title = T("Dodge Skills"),
-        Values = MergeOptions({
-            "Kitsune.C", "Kitsune.ZTransformed",
-            "Ghoul.Grab", "Ghoul.Tentacle",
-            "Portal.XInit", "Door.X",
-            "CursedDualKatana.Z", "CursedDualKatana.X",
-            "TrueTripleKatana.Skill2",
-            "SoulGuitar.Z", "SoulGuitar.XChargeUp"
-        }, Settings.DodgeSkills),
-        Multi = true,
-        AllowNone = true,
-        Searchable = true,
-        Value = Settings.DodgeSkills,
-        Callback = function(value)
-            Settings.DodgeSkills = ParseMultiSelect(value, Settings.DodgeSkills)
-        end
-    })
-end
-
-UI["AntiLagReceiver"] = Tabs.Attacks:Toggle({
-    Title = "Anti Lag",
-    Desc = "Chặn hiệu ứng Receiver/Bindable & xóa sương mù giảm giật lag",
-    Value = Settings.AntiLagReceiver,
-    Callback = function(v) Settings.AntiLagReceiver = v == true end
-})
-
-UI["ESP"] = Tabs.ESP:Toggle({
-    Title = T("Enable ESP"),
-    Value = Settings.ESP,
-    Callback = function(v)
-        Settings.ESP = v
-        if not v then
-            for _, p in ipairs(Players:GetPlayers()) do RemoveESP(p) end
-        end
-    end
-})
-
-UI["ESP_ShowName"] = Tabs.ESP:Toggle({
-    Title = T("Show Name"),
-    Value = Settings.ESP_ShowName,
-    Callback = function(v) Settings.ESP_ShowName = v end
-})
-
-UI["ESP_ShowLevel"] = Tabs.ESP:Toggle({
-    Title = T("Show Level"),
-    Value = Settings.ESP_ShowLevel,
-    Callback = function(v) Settings.ESP_ShowLevel = v end
-})
-
-UI["ESP_ShowHealth"] = Tabs.ESP:Toggle({
-    Title = T("Show Health"),
-    Value = Settings.ESP_ShowHealth,
-    Callback = function(v) Settings.ESP_ShowHealth = v end
-})
-
-UI["ESP_ShowDistance"] = Tabs.ESP:Toggle({
-    Title = T("Show Distance"),
-    Value = Settings.ESP_ShowDistance,
-    Callback = function(v) Settings.ESP_ShowDistance = v end
-})
-
-UI["ESP_ShowPVP"] = Tabs.ESP:Toggle({
-    Title = T("Show PvP State"),
-    Value = Settings.ESP_ShowPVP,
-    Callback = function(v) Settings.ESP_ShowPVP = v end
-})
-
-UI["ESP_FontSize"] = Tabs.ESP:Slider({
-    Title = T("Font Size"),
-    Value = { Min = 8, Max = 28, Default = Settings.ESP_FontSize },
-    Step = 1,
-    IsTextbox = true,
-    Callback = function(v) Settings.ESP_FontSize = v end
-})
-
-UI["ServerRegion"] = Tabs.Server:Dropdown({
-    Title = T("Server Region"),
-    Desc = "",
-    Values = { "Random", "Oregon", "Florida", "Texas", "California", "Hong Kong", "Germany", "Brazil", "Singapore" },
-    Multi = false,
-    Value = Settings.ServerRegion,
-    Callback = function(v) Settings.ServerRegion = v end
-})
-
-UI["HopPlayerRange"] = Tabs.Server:Dropdown({
-    Title = T("Hop Player Range"),
-    Desc = T("Only hop to servers within this player range"),
-    Values = { "1-12", "3-12", "5-12", "7-12", "9-12" },
-    Multi = false,
-    Value = Settings.HopPlayerRange,
-    Callback = function(v)
-        Settings.HopPlayerRange = v
-        ApplyPlayerRange(v)
-    end
-})
-
-UI["HopBountyRange"] = Tabs.Server:Dropdown({
-    Title = T("Hop Bounty Range"),
-    Desc = T("Only hop to servers above this bounty"),
-    Values = { "> 3M", "> 5M", "> 10M", "> 15M", "> 25M", "> 35M", "> 50M" },
-    Multi = false,
-    Value = Settings.HopBountyRange,
-    Callback = function(v)
-        Settings.HopBountyRange = v
-        ApplyBountyRange(v)
-    end
-})
-
-Tabs.Server:Button({
-    Title = T("Manual Hop"),
-    Desc = "",
-    Callback = function()
-        HopPhase = "idle"
-        ServerHopCache.List = nil
-        DoServerHop()
-    end
-})
-
-Tabs.Server:Section({
-    Title = T("Current Server ID"),
-    Desc = game.JobId
-})
-
-UI["MaxStaySeconds"] = Tabs.Server:Slider({
-    Title = T("Max Stay Per Server (s)"),
-    Desc = "",
-    Value = { Min = 60, Max = 1800, Default = Settings.MaxStaySeconds },
-    Step = 30,
-    IsTextbox = true,
-    Callback = function(v)
-        Settings.MaxStaySeconds = v
-    end
-})
-
-UI["LockTimeBounty"] = Tabs.Bounty:Slider({
-    Title = T("Lock Time"),
-    Desc = "",
-    Value = { Min = 60, Max = 150, Default = Settings.LockTime },
-    Step = 1,
-    IsTextbox = true,
-    Callback = function(value)
-        Settings.LockTime = value
-    end
-})
-
-UI["HoldWeapon"] = Tabs.Bounty:Dropdown({
-    Title = T("Hold Weapon"),
-    Desc = "",
-    Values = { "Melee", "Sword", "Blox Fruit", "Gun" },
-    Multi = false,
-    Value = Settings.HoldWeapon,
-    Callback = function(v) Settings.HoldWeapon = v end
-})
-
-UI["SelectTeam"] = Tabs.Bounty:Dropdown({
-    Title = T("Select Team"),
-    Desc = "",
-    Values = { "Pirates", "Marines" },
-    Multi = false,
-    Value = Settings.SelectTeam,
-    Callback = function(v)
-        Settings.SelectTeam = v
-        if not ConfigLoading then
-            ApplyTeam(v)
-        end
-    end
-})
-AddSeparator(Tabs.Bounty, T("Target Filter"))
-
-UI["SkipRaceV4"] = Tabs.Bounty:Toggle({
-    Title = T("Skip Race V4"),
-    Desc = T("Skips V4 targets and flees from nearby V4 players"),
-    Value = Settings.SkipRaceV4,
-    Callback = function(v) Settings.SkipRaceV4 = v == true end
-})
-
-UI["SkipRace"] = Tabs.Bounty:Dropdown({
-    Title = T("Skip Race"),
-    Values = Stay.MergeOptions({ "Human", "Shark", "Angel", "Rabbit", "Cyborg", "Ghoul", "Draco" }, Settings.SkipRace),
-    Multi = true,
-    AllowNone = true,
-    Searchable = true,
-    Value = Settings.SkipRace,
-    Callback = function(value)
-        Settings.SkipRace = Stay.ParseMultiSelect(value, Settings.SkipRace)
-    end
-})
-
-UI["SkipFruits"] = Tabs.Bounty:Dropdown({
-    Title = T("Skip Fruits"),
-    Values = Stay.MergeOptions({
-        "Kitsune-Kitsune", "Buddha-Buddha", "Leopard-Leopard", "Yeti-Yeti",
-        "Dragon-Dragon", "Portal-Portal", "Dough-Dough", "T-Rex-T-Rex",
-        "Mammoth-Mammoth", "Gas-Gas", "Venom-Venom", "Gravity-Gravity",
-        "Rumble-Rumble", "Ice-Ice", "Sound-Sound", "Shadow-Shadow",
-        "Spirit-Spirit", "Control-Control", "Pain-Pain", "Blade-Blade"
-    }, Settings.SkipFruits),
-    Multi = true,
-    AllowNone = true,
-    Searchable = true,
-    Value = Settings.SkipFruits,
-    Callback = function(value)
-        Settings.SkipFruits = Stay.ParseMultiSelect(value, Settings.SkipFruits)
-    end
-})
-
-UI["MinLevel"] = Tabs.Bounty:Slider({
-    Title = T("Min Level Ratio"),
-    Desc = T("Skip targets below this ratio of your level"),
-    Value = { Min = 0.1, Max = 1.0, Default = Settings.MinLevel },
-    Step = 0.05,
-    IsTextbox = true,
-    Callback = function(v)
-        Settings.MinLevel = math.clamp(math.floor(v * 100 + 0.5) / 100, 0.1, 1.0)
-    end
-})
-
-AddSeparator(Tabs.Bounty, T("Sea Travel"))
-
-do
-    local SeaList = {
-        {
-            Title = "Travel Sea 1",
-            Remote = "TravelMain",
-            PlaceIds = { [2753915549] = true, [85211729168715] = true }
-        },
-        {
-            Title = "Travel Sea 2",
-            Remote = "TravelDressrosa",
-            PlaceIds = { [4442272183] = true, [79091703265657] = true }
-        },
-        {
-            Title = "Travel Sea 3",
-            Remote = "TravelZou",
-            PlaceIds = { [7449423635] = true, [100117331123089] = true }
-        }
-    }
-
-    for _, sea in ipairs(SeaList) do
-        Tabs.Bounty:Button({
-            Title = T(sea.Title),
-            ActionText = ">",
-            AutoSave = false,
-            Callback = function()
-                if sea.PlaceIds[game.PlaceId] then
-                    Library:Notify({
-                        Type = "Warning",
-                        Title = T(sea.Title),
-                        Content = "Bạn đang ở biển này rồi!",
-                        Duration = 3
-                    })
-                    return
-                end
-
-                Library:Notify({
-                    Type = "Info",
-                    Title = T(sea.Title),
-                    Content = "Đang dịch chuyển sang biển mới...",
-                    Duration = 4
-                })
-
-                if HUD and HUD.QueueAutoReExecute then
-                    pcall(HUD.QueueAutoReExecute)
-                end
-
-                task.spawn(function()
-                    pcall(function()
-                        CommF:InvokeServer(sea.Remote)
-                    end)
-                end)
-            end
-        })
-    end
-end
-local HttpService = game:GetService("HttpService")
-local CONFIG_FOLDER = "AutoBountyMain"
-local LEGACY_CONFIG_FILE = CONFIG_FOLDER .. "/config.json"
-
-local function GetAccountTag()
-    local name = "unknown"
-    local id = "0"
-    if LocalPlayer then
-        name = tostring(LocalPlayer.Name or name)
-        if LocalPlayer.UserId then id = tostring(LocalPlayer.UserId) end
-    end
-    name = name:gsub("[^%w_%-]", "_")
-    return name .. "_" .. id
-end
-
-local ACCOUNT_TAG = GetAccountTag()
-local CONFIG_FILE = CONFIG_FOLDER .. "/config_" .. ACCOUNT_TAG .. ".json"
-local CONFIG_FALLBACK_FILE = "AutoBountyMain_config_" .. ACCOUNT_TAG .. ".json"
-
-local function EnsureConfigFolder()
-    if type(isfolder) == "function" and type(makefolder) == "function" then
-        if not isfolder(CONFIG_FOLDER) then
-            pcall(makefolder, CONFIG_FOLDER)
-        end
-        return true
-    end
-    return false
-end
-
-local function ListToMap(list)
-    local map = {}
-    if type(list) == "table" then
-        for _, key in ipairs(list) do map[key] = true end
-    end
-    return map
-end
-
-local SYNC_ITEMS = {
-    { "AutoBounty", "toggle", function() return Settings.AutoBounty end },
-    { "AutoRandomFruit", "toggle", function() return Settings.AutoRandomFruit end },
-    { "MeleeSkills", "multi", function() return ListToMap(Settings.MeleeSkills) end },
-    { "SwordSkills", "multi", function() return ListToMap(Settings.SwordSkills) end },
-    { "FruitSkills", "multi", function() return ListToMap(Settings.FruitSkills) end },
-    { "GunSkills", "multi", function() return ListToMap(Settings.GunSkills) end },
-    { "FPSBoost", "toggle", function() return Settings.FPSBoost end },
-    { "WaterWalk", "toggle", function() return Settings.WaterWalk end },
-    { "FastAttack", "toggle", function() return Settings.FastAttack end },
-    { "FruitM1", "toggle", function() return Settings.FruitM1 end },
-    { "Dragonstorm", "toggle", function() return Settings.Dragonstorm end },
-    { "VoidFruitM1", "toggle", function() return Settings.VoidFruitM1 end },
-    { "AutoEnablePVP", "toggle", function() return Settings.AutoEnablePVP end },
-    { "AutoHaki", "toggle", function() return Settings.AutoHaki end },
-    { "AutoKen", "toggle", function() return Settings.AutoKen end },
-    { "SkipRaceV4", "toggle", function() return Settings.SkipRaceV4 end },
-    { "SkipRace", "multi", function() return ListToMap(Settings.SkipRace) end },
-    { "SkipFruits", "multi", function() return ListToMap(Settings.SkipFruits) end },
-    { "MinLevel", "value", function() return Settings.MinLevel end },
-    { "AutoTurnV3", "toggle", function() return Settings.AutoTurnV3 end },
-    { "AutoTurnV4", "toggle", function() return Settings.AutoTurnV4 end },
-    { "DodgeSkills", "multi", function() return ListToMap(Settings.DodgeSkills) end },
-    { "AutoSoru", "toggle", function() return Settings.AutoSoru end },
-    { "GravityTP", "toggle", function() return Settings.GravityTP end },
-    { "AutoFlee", "toggle", function() return Settings.AutoFlee end },
-    { "AutoFleeHP", "value", function() return Settings.AutoFleeHP end },
-    { "HoldWeapon", "dropdown", function() return Settings.HoldWeapon end },
-    { "SelectTeam", "dropdown", function() return Settings.SelectTeam end },
-    { "FXAutoDodge", "toggle", function() return Settings.FXAutoDodge end },
-    { "AntiLagReceiver", "toggle", function() return Settings.AntiLagReceiver end },
-    { "ESP", "toggle", function() return Settings.ESP end },
-    { "ESP_ShowName", "toggle", function() return Settings.ESP_ShowName end },
-    { "ESP_ShowLevel", "toggle", function() return Settings.ESP_ShowLevel end },
-    { "ESP_ShowHealth", "toggle", function() return Settings.ESP_ShowHealth end },
-    { "ESP_ShowDistance", "toggle", function() return Settings.ESP_ShowDistance end },
-    { "ESP_ShowPVP", "toggle", function() return Settings.ESP_ShowPVP end },
-    { "ESP_FontSize", "value", function() return Settings.ESP_FontSize end },
-    { "ServerRegion", "dropdown", function() return Settings.ServerRegion end },
-    { "HopPlayerRange", "dropdown", function() return Settings.HopPlayerRange end },
-    { "HopBountyRange", "dropdown", function() return Settings.HopBountyRange end },
-    { "LockTimeBounty", "value", function() return Settings.LockTime end },
-    { "MaxStaySeconds", "value", function() return Settings.MaxStaySeconds end },
-    { "Language", "dropdown", function() return Settings.Language end },
-    { "AutoLoadConfig", "toggle", function() return Settings.AutoLoadConfig end },
-    { "AutoSaveConfig", "toggle", function() return Settings.AutoSaveConfig end },
-    { "WebhookEnabled", "toggle", function() return Settings.WebhookEnabled end },
-    { "WebhookUrl", "value", function() return Settings.WebhookUrl end },
-}
-
-for weaponTip, prefix in pairs({ Melee = "Melee", Sword = "Sword", ["Blox Fruit"] = "Fruit", Gun = "Gun" }) do
-    local keys = WeaponSkillKeys[weaponTip]
-    for _, key in ipairs(keys) do
-        local id = prefix .. "Hold" .. key
-        table.insert(SYNC_ITEMS, { id, "value", function()
-            local holds = Settings.Hold[weaponTip]
-            return holds and holds[key] or DEFAULT_SKILL_HOLD
-        end })
-    end
-end
-
-local function SetWidgetValue(widget, kind, value)
-    local preferSelect = (kind == "dropdown" or kind == "multi")
-    local order = preferSelect and { "Select", "Set" } or { "Set", "Select" }
-    for _, name in ipairs(order) do
-        local fn = widget[name]
-        if type(fn) == "function" then
-            if select(1, pcall(fn, widget, value)) then return true end
-        end
-    end
-    return false
-end
-
-local function SyncUITo()
-    for _, item in ipairs(SYNC_ITEMS) do
-        local id, kind, getter = item[1], item[2], item[3]
-        local widget = UI[id]
-        if widget then
-            local value = getter()
-            if kind == "toggle" then
-                value = value == true
-            elseif type(value) == "table" then
-                local list = {}
-                for key, on in pairs(value) do
-                    if on then list[#list + 1] = key end
-                end
-                value = list
-            end
-            SetWidgetValue(widget, kind, value)
-        end
-    end
-end
-
-local LastSaveError = nil
-local LastSaveOk = false
-
-function SaveConfig(silent)
-    if type(writefile) ~= "function" then
-        LastSaveError = T("Executor does not support writefile")
-        LastSaveOk = false
-        if not silent then
-            Library:Notify({ Type = "Error", Title = T("Save Config Failed"), Content = LastSaveError, Duration = 4 })
-        end
-        return false
-    end
-    EnsureConfigFolder()
-    for _, key in ipairs({ "BountyBase", "AutoBountyBountyBase", "AutoBountyEarned", "AutoBountyRunTime" }) do
-        Settings[key] = nil
-    end
-    local ok, encoded = pcall(function() return HttpService:JSONEncode(Settings) end)
-    if not ok then
-        LastSaveError = T("Serialize failed: ") .. tostring(encoded)
-        LastSaveOk = false
-        if not silent then
-            Library:Notify({ Type = "Error", Title = T("Save Config Failed"), Content = LastSaveError, Duration = 4 })
-        end
-        return false
-    end
-
-    local ok2, err = pcall(writefile, CONFIG_FILE, encoded)
-    if not ok2 then
-        local ok3, err3 = pcall(writefile, CONFIG_FALLBACK_FILE, encoded)
-        if ok3 then
-            CONFIG_FILE = CONFIG_FALLBACK_FILE
-            ok2, err = true, nil
-        else
-            err = tostring(err) .. T(" / fallback failed too: ") .. tostring(err3)
-        end
-    end
-
-    if ok2 then
-        LastSaveError = nil
-        LastSaveOk = true
-        if not silent then
-            Library:Notify({ Type = "Success", Title = T("Save Config"), Content = T("Saved to ") .. CONFIG_FILE, Duration = 3 })
-        end
-    else
-        LastSaveError = tostring(err)
-        LastSaveOk = false
-        if not silent then
-            Library:Notify({ Type = "Error", Title = T("Save Config Failed"), Content = T("Save failed: ") .. LastSaveError, Duration = 4 })
-        end
-    end
-
-    return ok2 == true
-end
-
-local function LoadConfig(silent)
-    if type(isfile) ~= "function" or type(readfile) ~= "function" then
-        if not silent then
-            Library:Notify({ Type = "Error", Title = T("Load Config"), Content = T("This executor does not support readfile"), Duration = 4 })
-        end
-        return false
-    end
-    local source = CONFIG_FILE
-    if not isfile(CONFIG_FILE) then
-        if type(isfile) == "function" and isfile(CONFIG_FALLBACK_FILE) then
-            source = CONFIG_FALLBACK_FILE
-        elseif isfile(LEGACY_CONFIG_FILE) then
-            source = LEGACY_CONFIG_FILE
-        else
-            if not silent then
-                Library:Notify({ Type = "Warning", Title = T("Load Config"), Content = T("Config file not found"), Duration = 3 })
-            end
-            return false
-        end
-    end
-    local ok, raw = pcall(readfile, source)
-    if not ok or type(raw) ~= "string" or raw == "" then
-        if not silent then
-            Library:Notify({ Type = "Error", Title = T("Load Config"), Content = T("Read failed"), Duration = 3 })
-        end
-        return false
-    end
-    local ok2, data = pcall(function() return HttpService:JSONDecode(raw) end)
-    if not ok2 or type(data) ~= "table" then
-        if not silent then
-            Library:Notify({ Type = "Error", Title = T("Load Config"), Content = T("Invalid config format"), Duration = 3 })
-        end
-        return false
-    end
-
-    ApplyConfigTable(data)
-
-    ApplyPlayerRange(Settings.HopPlayerRange)
-    ApplyBountyRange(Settings.HopBountyRange)
-
-    local loadedVersion = tonumber(data.ConfigVersion) or 1
-    if loadedVersion < 2 then
-        for _, holds in pairs(Settings.Hold) do
-            for key in pairs(holds) do
-                holds[key] = DEFAULT_SKILL_HOLD
-            end
-        end
-        Settings.ConfigVersion = 2
-    end
-    ConfigLoading = true
-    SyncUITo()
-    ConfigLoading = false
-    if source ~= CONFIG_FILE then
-        SaveConfig(true)
-    end
-    if not silent then
-        Library:Notify({ Type = "Success", Title = T("Load Config"), Content = T("Config loaded and applied"), Duration = 3 })
-    end
-    return true
-end
-
-AddSeparator(Tabs.Settings, T("Language"))
-
-UI["Language"] = Tabs.Settings:Dropdown({
-    Title = T("Language"),
-    Desc = T("Choose the interface language; the change applies instantly"),
-    Values = { "English", "Vietnamese" },
-    Multi = false,
-    Value = Settings.Language,
-    AutoSave = false,
-    Callback = function(choice)
-        local previous = Lang.Current
-        Settings.Language = Lang.Apply(choice)
-        if ConfigLoading then return end
-        if Settings.AutoSaveConfig then SaveConfig(true) end
-        if Settings.Language ~= previous then
-            Library:Notify({ Type = "Success", Title = T("Language"), Content = T("Interface language updated"), Duration = 3 })
-        end
-    end
-})
-
-AddSeparator(Tabs.Settings, T("General"))
-
-UI["WaterWalk"] = Tabs.Settings:Toggle({
-    Title = T("Water Walk / Water Protection"),
-    Desc = T("Thickens the water plane and protects chase/Soru destinations"),
-    Value = Settings.WaterWalk,
-    Callback = function(value)
-        Settings.WaterWalk = value == true
-        RJR:ApplyWaterWalk(Settings.WaterWalk)
-    end
-})
-
-UI["FPSBoost"] = Tabs.Settings:Toggle({
-    Title = T("FPS Boost"),
-    Desc = T("Simplifies map and effects with frame-batched processing"),
-    Value = Settings.FPSBoost,
-    Callback = function(value)
-        Settings.FPSBoost = value == true
-        Stay.Performance:SetEnabled(Settings.FPSBoost)
-    end
-})
-Stay.Performance:SetEnabled(Settings.FPSBoost)
-UI["WebhookEnabled"] = Tabs.Settings:Toggle({
-    Title = "Bật thông báo Webhook",
-    Desc = "Gửi thông báo về Discord khi hạ gục mục tiêu và nhận được Bounty",
-    Value = Settings.WebhookEnabled,
-    Callback = function(value)
-        Settings.WebhookEnabled = value == true
-    end
-})
-
-UI["WebhookUrl"] = Tabs.Settings:Input({
-    Title = "Link Discord Webhook",
-    Placeholder = "https://discord.com/api/webhooks/...",
-    Value = Settings.WebhookUrl,
-    Callback = function(text)
-        Settings.WebhookUrl = tostring(text or ""):match("^%s*(.-)%s*$")
-        if not ConfigLoading and Settings.AutoSaveConfig and SaveConfig then
-            SaveConfig(true)
-        end
-    end
-})
-AddSeparator(Tabs.Settings, T("Config Save"))
-
-UI["AutoSaveConfig"] = Tabs.Settings:Toggle({
-    Title = T("Auto Save On Change"),
-    Desc = "",
-    Value = Settings.AutoSaveConfig,
-    Callback = function(v)
-        Settings.AutoSaveConfig = v
-    end
-})
-
-UI["AutoLoadConfig"] = Tabs.Settings:Toggle({
-    Title = T("Auto Load On Start"),
-    Desc = "",
-    Value = Settings.AutoLoadConfig,
-    Callback = function(v)
-        Settings.AutoLoadConfig = v
-    end
-})
-
-Tabs.Settings:Button({
-    Title = T("Save Config"),
-    Callback = function() SaveConfig(false) end
-})
-
-local ConfigExport = {}
-
-do
-    local KEYWORDS = {
-        ["and"] = true, ["break"] = true, ["do"] = true, ["else"] = true, ["elseif"] = true,
-        ["end"] = true, ["false"] = true, ["for"] = true, ["function"] = true, ["if"] = true,
-        ["in"] = true, ["local"] = true, ["nil"] = true, ["not"] = true, ["or"] = true,
-        ["repeat"] = true, ["return"] = true, ["then"] = true, ["true"] = true,
-        ["until"] = true, ["while"] = true
-    }
-
-    local function IsIdentifierKey(key)
-        return type(key) == "string"
-            and key:match("^[%a_][%w_]*$") ~= nil
-            and not KEYWORDS[key]
-    end
-
-    local function Quote(text)
-        local escaped = text:gsub("\\", "\\\\"):gsub("\"", "\\\"")
-        escaped = escaped:gsub("%c", function(c)
-            if c == "\n" then return "\\n" end
-            if c == "\r" then return "\\r" end
-            if c == "\t" then return "\\t" end
-            return string.format("\\%d", string.byte(c))
-        end)
-        return "\"" .. escaped .. "\""
-    end
-
-    local function KeyToLua(key)
-        if IsIdentifierKey(key) then return key end
-        if type(key) == "number" and key == math.floor(key) then
-            return "[" .. string.format("%d", key) .. "]"
-        end
-        return "[" .. Quote(tostring(key)) .. "]"
-    end
-
-    local ToLua
-
-    ToLua = function(value, indent)
-        local kind = type(value)
-        if kind == "number" then
-            if value ~= value or value == math.huge or value == -math.huge then return "0" end
-            if value == math.floor(value) and math.abs(value) < 1e15 then
-                return string.format("%d", value)
-            end
-            return string.format("%.14g", value)
-        elseif kind == "boolean" then
-            return value and "true" or "false"
-        elseif kind == "string" then
-            return Quote(value)
-        elseif kind == "table" then
-            local pad = string.rep("    ", indent)
-            local inner = string.rep("    ", indent + 1)
-            local parts = {}
-            local arrayLen = #value
-            for i = 1, arrayLen do
-                parts[#parts + 1] = inner .. ToLua(value[i], indent + 1)
-            end
-            local keys = {}
-            for key in pairs(value) do
-                local isArrayIndex = type(key) == "number" and key >= 1 and key <= arrayLen
-                    and key == math.floor(key)
-                if not isArrayIndex then
-                    keys[#keys + 1] = key
-                end
-            end
-            table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
-            for _, key in ipairs(keys) do
-                parts[#parts + 1] = inner .. KeyToLua(key) .. " = " .. ToLua(value[key], indent + 1)
-            end
-            if #parts == 0 then return "{}" end
-            return "{\n" .. table.concat(parts, ",\n") .. ",\n" .. pad .. "}"
-        end
-        return "nil"
-    end
-
-    function ConfigExport.Text(data)
-        local clean = {}
-        for key, value in pairs(data or {}) do
-            if not IsSkippedConfigKey(key) then
-                clean[key] = value
-            end
-        end
-        return "getgenv().Config = " .. ToLua(clean, 0)
-    end
-end
-
-local function CopyToClipboard(text)
-    if type(text) ~= "string" then return false end
-    local writers = {
-        setclipboard,
-        toclipboard,
-        writeclipboard,
-        type(syn) == "table" and syn.write_clipboard or nil
-    }
-    for _, writer in ipairs(writers) do
-        if type(writer) == "function" then
-            if select(1, pcall(writer, text)) then return true end
-        end
-    end
-    return false
-end
-
--- ═══════════════════════════════════════════════════════════════
--- Discord tab (pinned to the top of the tab bar)
--- ═══════════════════════════════════════════════════════════════
-;(function()
-    local DISCORD_INVITE_URL = "https://discord.com/invite/MDvKCqDmRm"
-    local DiscordCard = Tabs.Discord:Paragraph({
-        Title = "SylPhin Hub",
-        Desc = T("Join our Discord server") .. "\n" .. DISCORD_INVITE_URL,
-        Thumbnail = "",
-        ThumbnailSize = 120,
-        Buttons = {{
-            Title = T("Copy Discord Invite Link"),
-            Callback = function()
-                CopyToClipboard(DISCORD_INVITE_URL)
-                Library:Notify({ Type = "Success", Title = "SylPhin Hub", Content = T("Discord link copied"), Duration = 3 })
-            end
-        }}
-    })
-    -- Banner animation: dark fluid background with the hub wordmark; the module is shared with main.lua and downloaded only once
-    local thumb = DiscordCard and DiscordCard.UIElements.Thumbnail
-    if thumb then
-        thumb.BackgroundTransparency = 1 -- Ẩn nền đen
-
-        local img = Instance.new("ImageLabel")
-        img.Name = "BannerImage"
-        img.Size = UDim2.new(1, 0, 1, 0)
-        img.BackgroundTransparency = 1
-        img.Image = "rbxassetid://75843974586466" -- Thay bằng ID ảnh Roblox của bạn
-        img.ScaleType = Enum.ScaleType.Crop -- Tự cắt vừa khung cho đẹp (đổi thành Fit nếu muốn hiện đủ ảnh)
-        img.Parent = thumb
-
-        local corner = Instance.new("UICorner")
-        corner.CornerRadius = UDim.new(0, 10)
-        corner.Parent = img
-    end
-end)()
-
-Tabs.Settings:Button({
-    Title = T("Export Config to Clipboard"),
-    Desc = T("Copies getgenv().Config = {...}; paste it before the loader line to import"),
-    AutoSave = false,
-    Callback = function()
-        local ok = CopyToClipboard(ConfigExport.Text(Settings))
-        if ok then
-            Library:Notify({ Type = "Success", Title = T("Copied"), Content = T("Export Config to Clipboard"), Duration = 3 })
-        end
-    end
-})
-
-Tabs.Settings:Button({
-    Title = T("Load Config"),
-    Callback = function() LoadConfig(false) end
-})
-
-Tabs.Settings:Button({
-    Title = T("Delete Config"),
-    AutoSave = false,
-    Callback = function()
-        if type(delfile) == "function" and type(isfile) == "function" and isfile(CONFIG_FILE) then
-            pcall(delfile, CONFIG_FILE)
-            Library:Notify({ Type = "Warning", Title = T("Delete Config"), Content = T("Config file deleted"), Duration = 3 })
-        else
-            Library:Notify({ Type = "Info", Title = T("Delete Config"), Content = T("No config to delete"), Duration = 3 })
-        end
-    end
-})
-
-local LastSavedSnapshot = nil
-task.spawn(function()
-    while true do
-        task.wait(1)
-        if Settings.AutoSaveConfig and type(writefile) == "function" and not ConfigLoading then
-            local ok, snapshot = pcall(function() return HttpService:JSONEncode(Settings) end)
-            if ok and snapshot then
-                if snapshot ~= LastSavedSnapshot then
-                    SaveConfig(true)
-                    LastSavedSnapshot = snapshot
-                end
-            end
-        end
-    end
-end)
-
 Lang.Building = false
 Lang.Apply(Settings.Language)
 
-Window:SelectTab(Tabs.Bounty.Index)
+if InjectedConfig then
+    ApplyConfigTable(InjectedConfig)
+end
 
-if Settings.AutoLoadConfig then
-    task.spawn(function()
-        task.wait(0.5)
-        LoadConfig(true)
-        if InjectedConfig then
-            ConfigLoading = true
-            ApplyConfigTable(InjectedConfig)
-            SyncUITo()
-            ConfigLoading = false
-            if Settings.AutoSaveConfig then
-                SaveConfig(true)
-            end
-        end
-        ConfigLoading = false
-        TeamConfigReady = true
-        local ok, snapshot = pcall(function() return HttpService:JSONEncode(Settings) end)
-        if ok then LastSavedSnapshot = snapshot end
-    end)
-else
-    ConfigLoading = false
-    if InjectedConfig then
-        ApplyConfigTable(InjectedConfig)
-        SyncUITo()
-    end
-    TeamConfigReady = true
-    if Settings.AutoSaveConfig then
-        SaveConfig(true)
-        local ok, snapshot = pcall(function() return HttpService:JSONEncode(Settings) end)
-        if ok then LastSavedSnapshot = snapshot end
-    end
+ApplyPlayerRange(Settings.HopPlayerRange)
+ApplyBountyRange(Settings.HopBountyRange)
+Stay.Performance:SetEnabled(Settings.FPSBoost)
+RJR:ApplyWaterWalk(Settings.WaterWalk)
+
+ConfigLoading = false
+TeamConfigReady = true
+
+if Settings.AutoBounty then
+    TargetLockStart = tick()
+    StartChase()
+    StartSkillLoop()
+    InstallAimHooks()
 end
 
 if getgenv then getgenv().AutoBountyMainReady = true end
