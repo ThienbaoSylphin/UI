@@ -6,11 +6,11 @@ while true do
 	end
 	break
 end
-if _G.RJR_HUB_autobounty_Loaded then
+if _SylPhinLoader then
 	return
 end
 
-_G.RJR_HUB_autobounty_Loaded = true
+_SylPhinLoader = true
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -776,28 +776,28 @@ do
 
         local map = Workspace:FindFirstChild("Map")
         if map and obj:IsDescendantOf(map) then
-            -- Giữ WaterBase-Plane nhưng làm tàng hình để WaterWalk bảo vệ không bị rơi vực
-            if obj.Name == "WaterBase-Plane" then
+            -- 1. Giữ nguyên BasePart (sàn, tường, cầu, WaterBase-Plane) để không mất va chạm
+            if obj:IsA("BasePart") then
                 pcall(function()
-                    obj.Transparency = 1
-                    obj.CastShadow = false
-                    obj.Material = Enum.Material.SmoothPlastic
-                    obj.Reflectance = 0
+                    obj.Transparency = 1 -- Ẩn hình ảnh để GPU không phải vẽ
+                    obj.CastShadow = false -- Tắt đổ bóng
+                    obj.Material = Enum.Material.SmoothPlastic -- Bỏ vật liệu nặng
+                    obj.Reflectance = 0 -- Tắt phản chiếu
                 end)
-                return false
+                return false -- Không xóa vật thể, tiếp tục duyệt các Decal/Texture con gắn trên nó
             end
 
-            -- Xóa nguyên khối đảo/công trình nếu không chứa WaterBase-Plane hay Humanoid
-            if (obj:IsA("Model") or obj:IsA("Folder")) and not self:ContainsSafeObject(obj) then
+            -- 2. Chỉ xóa lớp trang trí bề mặt và hiệu ứng hạt (không có va chạm)
+            if obj:IsA("Decal")
+                or obj:IsA("Texture")
+                or obj:IsA("SurfaceAppearance")
+                or obj:IsA("SpecialMesh")
+                or IsVFXClass(obj) then
                 pcall(obj.Destroy, obj)
-                return true
+                return true -- Đã xóa xong, không cần duyệt con nữa
             end
 
-            if obj:IsA("BasePart") or obj:IsA("Decal") or obj:IsA("Texture")
-                or obj:IsA("SurfaceAppearance") or obj:IsA("SpecialMesh") or IsVFXClass(obj) then
-                pcall(obj.Destroy, obj)
-                return true
-            end
+            -- 3. Với Model, Folder... thì không xóa để bảo toàn các BasePart bên trong
             return false
         end
 
@@ -899,7 +899,6 @@ do
                     terrain.WaterWaveSpeed = 0
                     terrain.WaterReflectance = 0
                     terrain.WaterTransparency = 1
-                    terrain:Clear()
                 end)
                 if type(sethiddenproperty) == "function" then
                     pcall(sethiddenproperty, terrain, "Decoration", false)
@@ -2253,14 +2252,26 @@ local UserInputService = game:GetService("UserInputService")
 local RE_EXECUTE_URL = "https://raw.githubusercontent.com/ThienbaoSylphin/UI/refs/heads/main/Loader"
 local SCRIPT_START_TICK = tick()
 local RunTimeCarry = tonumber(getgenv and getgenv().AutoBountyRunTime) or 0
+local EarnedCarry = tonumber(getgenv and getgenv().AutoBountyEarned) or 0
 local BountyBase = nil
 local BountyPending = nil
-local LastEarned = 0
+local BountyTeam = nil
+local TeamReadySince = nil
+local LastEarned = EarnedCarry
 
 local function GetMyBounty()
     local stats = LocalPlayer:FindFirstChild("leaderstats")
     local value = stats and stats:FindFirstChild("Bounty/Honor")
     return value and tonumber(value.Value) or nil
+end
+
+local function IsTeamReadyForBounty()
+    local team = LocalPlayer.Team
+    if not team then return false end
+    if Settings.SelectTeam and Settings.SelectTeam ~= "" and team.Name ~= Settings.SelectTeam then
+        return false
+    end
+    return LocalPlayer.Character ~= nil
 end
 
 local function GetRunTime()
@@ -2269,10 +2280,46 @@ end
 
 local function GetBountyBase()
     local current = GetMyBounty()
-    if BountyBase ~= nil then return BountyBase end
     if not current then return nil end
+
+    -- Chờ chọn đúng Team và nhân vật đã spawn rồi mới chốt mốc
+    if not IsTeamReadyForBounty() then
+        BountyPending = nil
+        TeamReadySince = nil
+        return BountyBase
+    end
+
+    local teamName = LocalPlayer.Team and LocalPlayer.Team.Name or nil
+
+    if BountyBase ~= nil then
+        -- Nếu đổi phe giữa phiên (Pirates <-> Marines), giữ tiền đã kiếm và chốt lại mốc mới
+        if BountyTeam ~= nil and teamName ~= BountyTeam then
+            EarnedCarry = LastEarned
+            BountyBase = nil
+            BountyPending = nil
+            BountyTeam = teamName
+            TeamReadySince = tick()
+        elseif BountyBase <= 0 and current > 500000 then
+            -- Tự hiệu chỉnh nếu lỡ dính mốc 0 trước khi server sync bounty thật
+            BountyBase = current
+            BountyTeam = teamName
+            return BountyBase
+        else
+            return BountyBase
+        end
+    end
+
+    TeamReadySince = TeamReadySince or tick()
+
+    -- Không chốt mốc khi Bounty còn là 0 (chỉ chấp nhận 0 nếu đã vào phe hơn 15 giây)
+    if current <= 0 and (tick() - TeamReadySince) < 15 then
+        BountyPending = nil
+        return nil
+    end
+
     if BountyPending == current then
         BountyBase = current
+        BountyTeam = teamName
     else
         BountyPending = current
         return nil
@@ -2285,7 +2332,14 @@ local function GetEarnedBounty()
     if not current then return LastEarned end
     local base = GetBountyBase()
     if base == nil then return LastEarned end
-    LastEarned = current - base
+
+    local sessionDelta = current - base
+    if sessionDelta > 500000 and base <= 0 then
+        BountyBase = current
+        sessionDelta = 0
+    end
+
+    LastEarned = EarnedCarry + sessionDelta
     return LastEarned
 end
 
@@ -3013,13 +3067,18 @@ local function CreateInfoPanel()
 
     -- Hàng 3 nút Capsule dưới cùng
     local function ResetSession()
-        BountyBase = GetMyBounty()
+        local cur = GetMyBounty()
+        EarnedCarry = 0
+        BountyBase = (cur and cur > 0) and cur or nil
         BountyPending = BountyBase
+        BountyTeam = LocalPlayer.Team and LocalPlayer.Team.Name or nil
+        TeamReadySince = tick()
         LastEarned = 0
         lastPopEarned = 0
         WebhookSessionKills = 0
         WebhookLastBountySnapshot = BountyBase
         SessionStartTick = tick()
+        if getgenv then getgenv().AutoBountyEarned = 0 end
         UpdateChart(0)
     end
 
