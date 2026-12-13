@@ -5058,16 +5058,11 @@ task.spawn(function()
         task.wait(0.1)
         local loopOk = pcall(function()
         if not Settings.AutoBounty then
-            if ChaseActive then StopChase() end
             if CurrentTarget then ResetTarget() end
             return
         end
 
         if not ChaseActive then StartChase() end
-        if not SkillLoopThread then
-            StartSkillLoop()
-            InstallAimHooks()
-        end
 
         if CurrentTarget then
             Stay:UpdateEngagement(CurrentTarget)
