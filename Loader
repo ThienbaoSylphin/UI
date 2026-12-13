@@ -427,31 +427,7 @@ local InjectedConfig = (function()
     if type(cfg) ~= "table" then return nil end
     return cfg
 end)()
--- Headless UI compatibility layer: no WindUI menu is created. Feature settings are read from getgenv().Config.
-local WindUI = { Notify = function() end }
-local function MakeHeadlessTab()
-    local tab = {}
-    local function widget()
-        return { Set = function() end, Select = function() end, SetValue = function() end }
-    end
-    tab.Section = function() return widget() end
-    tab.Toggle = function() return widget() end
-    tab.Slider = function() return widget() end
-    tab.Dropdown = function() return widget() end
-    tab.Button = function() return widget() end
-    tab.Paragraph = function() return { UIElements = {} } end
-    tab.Input = function() return widget() end
-    return tab
-end
-local Window = { Tab = function() return MakeHeadlessTab() end, SelectTab = function() end }
-local UI = {}
-local Tabs = {
-    Discord = MakeHeadlessTab(), Bounty = MakeHeadlessTab(), Fruit = MakeHeadlessTab(),
-    Skills = MakeHeadlessTab(), Attacks = MakeHeadlessTab(), ESP = MakeHeadlessTab(),
-    Server = MakeHeadlessTab(), Settings = MakeHeadlessTab()
-}
-local AutoSaveStatus = { Tabs = 0, Wrapped = 0, Buttons = 0, Failed = {} }
-local function AddSeparator(tab, title) return tab:Section({ Title = title or "──────" }) end
+
 ConfigLoading = true
 
 local Settings = {
@@ -484,6 +460,9 @@ local Settings = {
     AutoV3 = true,
     AutoV4 = true,
     SkipRaceV4 = true,
+    SkipFruits = {},
+    SkipRace = {},
+    DodgeSkills = {},
     AutoSoru = false,
     GravityTP = true,
     AutoEnablePVP = true,
@@ -1155,7 +1134,100 @@ local function GetLevel(plr)
         or (plr:FindFirstChild("leaderstats") and plr.leaderstats:FindFirstChild("Level"))
     return obj and tonumber(obj.Value) or nil
 end
+local RACE_ALIASES = {
+    fishman = "shark",
+    shark = "shark",
+    skypiea = "angel",
+    sky = "angel",
+    angel = "angel",
+    mink = "rabbit",
+    rabbit = "rabbit",
+    human = "human",
+    cyborg = "cyborg",
+    ghoul = "ghoul",
+    draco = "draco"
+}
 
+local function NormalizeFruit(name)
+    if type(name) ~= "string" then return "" end
+    local s = name:lower():match("^%s*(.-)%s*$") or ""
+    if s == "" then return "" end
+    -- Xử lý dạng lặp tên trong Blox Fruits: "Buddha-Buddha" -> "buddha", "T-Rex-T-Rex" -> "t-rex"
+    local len = #s
+    if len >= 3 and len % 2 == 1 then
+        local mid = (len + 1) / 2
+        if s:sub(mid, mid) == "-" and s:sub(1, mid - 1) == s:sub(mid + 1) then
+            return s:sub(1, mid - 1)
+        end
+    end
+    return s
+end
+
+local function NormalizeRace(name)
+    if type(name) ~= "string" then return "" end
+    local s = name:lower():match("^%s*(.-)%s*$") or ""
+    return RACE_ALIASES[s] or s
+end
+
+local function GetPlayerFruitName(plr)
+    if not plr then return "" end
+    local data = plr:FindFirstChild("Data")
+    local df = data and data:FindFirstChild("DevilFruit")
+    if df and tostring(df.Value or "") ~= "" then
+        return tostring(df.Value)
+    end
+    -- Fallback: tìm Tool trái ác quỷ trên người hoặc trong Backpack
+    for _, container in ipairs({ plr.Character, plr:FindFirstChild("Backpack") }) do
+        if container then
+            for _, item in ipairs(container:GetChildren()) do
+                if item:IsA("Tool") and item.ToolTip == "Blox Fruit" then
+                    local orig = item:GetAttribute("OriginalName")
+                    return (type(orig) == "string" and orig ~= "") and orig or item.Name
+                end
+            end
+        end
+    end
+    return ""
+end
+
+local function GetPlayerRaceName(plr)
+    if not plr then return "" end
+    local data = plr:FindFirstChild("Data")
+    local raceObj = data and data:FindFirstChild("Race")
+    if raceObj and tostring(raceObj.Value or "") ~= "" then
+        return tostring(raceObj.Value)
+    end
+    local attr = plr:GetAttribute("Race") or (plr.Character and plr.Character:GetAttribute("Race"))
+    return attr and tostring(attr) or ""
+end
+
+local function IsSkippedFruit(plr)
+    local list = Settings.SkipFruits
+    if type(list) ~= "table" or next(list) == nil then return false end
+    local targetFruit = NormalizeFruit(GetPlayerFruitName(plr))
+    if targetFruit == "" then return false end
+    for k, v in pairs(list) do
+        local entry = (type(v) == "string" and v) or (v == true and type(k) == "string" and k) or nil
+        if entry and NormalizeFruit(entry) == targetFruit then
+            return true
+        end
+    end
+    return false
+end
+
+local function IsSkippedRace(plr)
+    local list = Settings.SkipRace
+    if type(list) ~= "table" or next(list) == nil then return false end
+    local targetRace = NormalizeRace(GetPlayerRaceName(plr))
+    if targetRace == "" then return false end
+    for k, v in pairs(list) do
+        local entry = (type(v) == "string" and v) or (v == true and type(k) == "string" and k) or nil
+        if entry and NormalizeRace(entry) == targetRace then
+            return true
+        end
+    end
+    return false
+end
 local function EvaluateTarget(plr)
     if not plr or plr == LocalPlayer then return false, "self" end
     local char = plr.Character
@@ -1170,6 +1242,8 @@ local function EvaluateTarget(plr)
         and Stay.Combat.Player == plr and Stay.Combat.Character == char
         and Stay.Combat.OwnCharacter == LocalPlayer.Character) then return false, "safe_zone" end
     if IsPVPDisabled(plr) then return false, "pvp_disabled" end
+    if IsSkippedFruit(plr) then return false, "skip_fruit" end
+    if IsSkippedRace(plr) then return false, "skip_race" end
     if Settings.SkipRaceV4 then
         local targetV4 = char:FindFirstChild("RaceTransformed")
         if targetV4 and targetV4.Value == true then
@@ -1860,7 +1934,175 @@ end
 
 local HopActive
 local ClearFlightComponents
+local FXDodge = {
+    Until = 0,
+    CooldownUntil = 0,
+    Goal = nil,
+    Range = 180,
+    Duration = 0.65,
+    Cooldown = 1.2,
+    SideDist = 75,
+    UpDist = 65
+}
 
+do
+    local BoundRemotes = setmetatable({}, { __mode = "k" })
+
+    local function BuildDodgeLookup()
+        local list = Settings.DodgeSkills
+        if type(list) ~= "table" or next(list) == nil then return nil end
+        local map = {}
+        for k, v in pairs(list) do
+            local entry = (type(v) == "string" and v) or (v == true and type(k) == "string" and k) or nil
+            if entry and entry ~= "" then
+                map[entry:lower()] = true
+            end
+        end
+        return next(map) and map or nil
+    end
+
+    local function ExtractPosition(val)
+        if typeof(val) == "Vector3" then return val end
+        if typeof(val) == "CFrame" then return val.Position end
+        if typeof(val) == "Instance" then
+            if val:IsA("BasePart") then return val.Position end
+            if val:IsA("Model") then
+                local root = val:FindFirstChild("HumanoidRootPart") or val.PrimaryPart
+                if root then return root.Position end
+            elseif val:IsA("Player") then
+                local root = GetHRP(val)
+                if root then return root.Position end
+            end
+        end
+        return nil
+    end
+
+    local function IsSelfCaster(val)
+        if not val then return false end
+        if val == LocalPlayer or val == LocalPlayer.Character then return true end
+        if typeof(val) == "Instance" and LocalPlayer.Character and val:IsDescendantOf(LocalPlayer.Character) then
+            return true
+        end
+        if type(val) == "string" and val == LocalPlayer.Name then return true end
+        return false
+    end
+
+    local function MatchDodgeEvent(...)
+        local lookup = BuildDodgeLookup()
+        if not lookup then return false, nil end
+
+        local args = table.pack(...)
+        local matched = false
+        local originPos = nil
+
+        -- Kiểm tra dạng ("Module", "Skill", ...) hoặc ("Module.Skill", ...)
+        if type(args[1]) == "string" then
+            local a1 = args[1]:lower()
+            if lookup[a1] then matched = true end
+            if not matched and type(args[2]) == "string" then
+                if lookup[a1 .. "." .. args[2]:lower()] then matched = true end
+            end
+        end
+
+        for i = 1, args.n do
+            local v = args[i]
+            if IsSelfCaster(v) then return false, nil end
+            if not originPos then originPos = ExtractPosition(v) end
+
+            if type(v) == "table" then
+                -- Bỏ qua nếu là chiêu do chính mình tung ra
+                for _, key in ipairs({ "Character", "Caster", "Owner", "Player", "User", "Source" }) do
+                    if IsSelfCaster(v[key]) then return false, nil end
+                    if not originPos then originPos = ExtractPosition(v[key]) end
+                end
+                if not originPos then
+                    for _, key in ipairs({ "CFrame", "Position", "Pos", "Origin", "Start", "Root", "Part" }) do
+                        originPos = ExtractPosition(v[key])
+                        if originPos then break end
+                    end
+                end
+                if not matched then
+                    local eff = v.Effect or v.Module or v.Tool or v.Name
+                    local sub = v.Skill or v.Action or v.SubEffect or v.Type or v.Move
+                    if type(eff) == "string" then
+                        local el = eff:lower()
+                        if lookup[el] then
+                            matched = true
+                        elseif type(sub) == "string" and lookup[el .. "." .. sub:lower()] then
+                            matched = true
+                        end
+                    end
+                    if not matched and type(sub) == "string" and lookup[sub:lower()] then
+                        matched = true
+                    end
+                end
+            end
+        end
+
+        return matched, originPos
+    end
+
+    local function TriggerDodge(originPos)
+        if not Settings.AutoBounty or FleeActive or RJR.VEscapeActive or RJR.GravityTPActive or HopActive() then
+            return
+        end
+        local now = tick()
+        if now < FXDodge.CooldownUntil then return end
+
+        local myHRP = GetHRP(LocalPlayer)
+        if not myHRP then return end
+
+        local threatPos = originPos or (CurrentTargetRoot and CurrentTargetRoot.Parent and CurrentTargetRoot.Position)
+        if not threatPos then return end
+
+        local delta = myHRP.Position - threatPos
+        if delta.Magnitude > FXDodge.Range then return end
+
+        local flat = Vector3.new(delta.X, 0, delta.Z)
+        if flat.Magnitude < 1 then
+            flat = Vector3.new(1, 0, 0)
+        else
+            flat = flat.Unit
+        end
+        -- Né vuông góc sang trái/phải ngẫu nhiên + nâng độ cao
+        local side = Vector3.new(-flat.Z, 0, flat.X) * (Random:NextInteger(0, 1) == 0 and 1 or -1)
+        local dodgePos = myHRP.Position + side * FXDodge.SideDist + flat * 25 + Vector3.new(0, FXDodge.UpDist, 0)
+
+        FXDodge.Goal = RJR:SafeGoal(myHRP.CFrame.Rotation + dodgePos, false)
+        FXDodge.Until = now + FXDodge.Duration
+        FXDodge.CooldownUntil = now + FXDodge.Cooldown
+    end
+
+    local function BindFXRemote(obj)
+        if not obj or BoundRemotes[obj] then return end
+        if not (obj:IsA("RemoteEvent") or obj:IsA("UnreliableRemoteEvent")) then return end
+        local n = obj.Name:lower()
+        if not (n:find("effect", 1, true) or n:find("fx", 1, true) or n == "comme") then return end
+        BoundRemotes[obj] = true
+        pcall(function()
+            obj.OnClientEvent:Connect(function(...)
+                local hit, pos = MatchDodgeEvent(...)
+                if hit then
+                    TriggerDodge(pos)
+                end
+            end)
+        end)
+    end
+
+    for _, container in ipairs({
+        ReplicatedStorage:FindFirstChild("Remotes"),
+        ReplicatedStorage:FindFirstChild("Effect"),
+        ReplicatedStorage:FindFirstChild("FX"),
+        Net
+    }) do
+        if container then
+            for _, child in ipairs(container:GetDescendants()) do
+                BindFXRemote(child)
+            end
+            container.DescendantAdded:Connect(BindFXRemote)
+        end
+    end
+end
 local function ChaseStep()
     local myHRP = GetHRP(LocalPlayer)
     local myHum = GetHumanoid(LocalPlayer)
@@ -1891,7 +2133,12 @@ local function ChaseStep()
         NoclipStop()
         return
     end
-
+    
+    if FXDodge.Until > tick() and FXDodge.Goal then
+        MoveTo(FXDodge.Goal, math.max(RJR:Speed() * 1.35, 320))
+        return
+    end
+    
     local targetPos = targetRoot.Position
     local vel = Vector3.zero
     local now = tick()
@@ -5559,16 +5806,6 @@ do
         AutoRandomFruitState.Running = false
     end
 
-    UI["AutoRandomFruit"] = Tabs.Fruit:Toggle({
-        Title = T("Auto Random Fruit"),
-        Desc = T("Rolls the Blox Fruit Gacha whenever the cooldown is up"),
-        Value = Settings.AutoRandomFruit,
-        Callback = function(value)
-            Settings.AutoRandomFruit = value == true
-            if Settings.AutoRandomFruit then StartAutoRandomFruit() else StopAutoRandomFruit() end
-        end
-    })
-
     task.spawn(function()
         local lastEnabled
         while true do
@@ -5742,16 +5979,6 @@ do
         AutoStoreState.Running = false
     end
 
-    UI["AutoStoreFruit"] = Tabs.Fruit:Toggle({
-        Title = T("Auto Store Fruit"),
-        Desc = T("Automatically stores one copy of each fruit when it is not already in storage"),
-        Value = Settings.AutoStoreFruit,
-        Callback = function(value)
-            Settings.AutoStoreFruit = value == true
-            if Settings.AutoStoreFruit then StartAutoStoreFruit() else StopAutoStoreFruit() end
-        end
-    })
-
     task.spawn(function()
         local lastEnabled
         while true do
@@ -5763,416 +5990,6 @@ do
             task.wait(0.5)
         end
     end)
-end
-
-UI["AutoBounty"] = Tabs.Bounty:Toggle({
-    Title = T("Auto Bounty"),
-    Desc = "",
-    Value = Settings.AutoBounty,
-    Callback = function(value)
-        Settings.AutoBounty = value
-        if value then
-            TargetLockStart = tick()
-            StartChase()
-            StartSkillLoop()
-            InstallAimHooks()
-        else
-            StopChase()
-            ResetTarget()
-        end
-    end
-})
-
-local WeaponSkillKeys = {
-    Melee      = { "Z", "X", "C" },
-    Sword      = { "Z", "X" },
-    ["Blox Fruit"] = { "Z", "X", "C", "V", "F" },
-    Gun        = { "Z", "X" }
-}
-
-local function AddSkillConfig(weaponTip, title, defaultSkills, idxPrefix)
-    local keys = WeaponSkillKeys[weaponTip]
-    UI[idxPrefix .. "Skills"] = Tabs.Skills:Dropdown({
-        Title = title .. T(" Skills"),
-        Values = keys,
-        Multi = true,
-        AllowNone = true,
-        Value = defaultSkills,
-        Callback = function(value)
-            local selected = {}
-            if type(value) == "table" then
-                for key, on in pairs(value) do
-                    if on == true then
-                        table.insert(selected, key)
-                    elseif type(on) == "string" then
-                        table.insert(selected, on)
-                    end
-                end
-            elseif type(value) == "string" then
-                local current = {}
-                for _, key in ipairs(Settings[idxPrefix .. "Skills"] or {}) do
-                    current[key] = true
-                end
-                current[value] = not current[value]
-                for key, on in pairs(current) do
-                    if on then table.insert(selected, key) end
-                end
-            end
-            table.sort(selected)
-            Settings[idxPrefix .. "Skills"] = selected
-        end
-    })
-    UI[idxPrefix .. "V4Only"] = Tabs.Skills:Toggle({
-        Title = title .. " · " .. T("V4 Only"),
-        Desc = T("Only cast this category's selected skills while transformed into V4"),
-        Value = Settings.V4Only[weaponTip],
-        Callback = function(value) Settings.V4Only[weaponTip] = value == true end
-    })
-    local holds = Settings.Hold[weaponTip]
-    for _, key in ipairs(keys) do
-        if holds[key] ~= nil then
-            UI[idxPrefix .. "Hold" .. key] = Tabs.Skills:Slider({
-                Title = title .. " " .. key .. T(" Charge"),
-                Value = { Min = 0.1, Max = 1, Default = holds[key] },
-                Step = 0.1,
-                IsTextbox = true,
-                Callback = function(value)
-                    holds[key] = math.clamp(math.floor(value * 10 + 0.5) / 10, 0.1, 1)
-                end
-            })
-        end
-    end
-end
-
-AddSkillConfig("Melee", T("Melee"), { "Z", "X", "C" }, "Melee")
-AddSkillConfig("Sword", T("Sword"), { "Z", "X" }, "Sword")
-AddSkillConfig("Blox Fruit", T("Fruit"), { "X" }, "Fruit")
-AddSkillConfig("Gun", T("Gun"), { "Z", "X" }, "Gun")
-
-UI["FastAttack"] = Tabs.Attacks:Toggle({
-    Title = T("Fast Attack"),
-    Value = Settings.FastAttack,
-    Callback = function(value)
-        Settings.FastAttack = value
-    end
-})
-
-UI["FruitM1"] = Tabs.Attacks:Toggle({
-    Title = T("Fruit M1"),
-    Value = false,
-    Callback = function(value)
-        Settings.FruitM1 = value
-    end
-})
-
-UI["Dragonstorm"] = Tabs.Attacks:Toggle({
-    Title = T("Dragonstorm"),
-    Value = false,
-    Callback = function(value)
-        Settings.Dragonstorm = value
-    end
-})
-
-UI["VoidFruitM1"] = Tabs.Attacks:Toggle({
-    Title = T("Void Fruit M1"),
-    Value = false,
-    Callback = function(value)
-        Settings.VoidFruitM1 = value
-    end
-})
-
-AddSeparator(Tabs.Attacks, T("Combat Assist"))
-
-UI["AutoEnablePVP"] = Tabs.Attacks:Toggle({
-    Title = T("Auto Enable PvP"),
-    Value = Settings.AutoEnablePVP,
-    Callback = function(v)
-        Settings.AutoEnablePVP = v
-    end
-})
-
-UI["AutoHaki"] = Tabs.Attacks:Toggle({
-    Title = T("Auto Buso"),
-    Desc = "",
-    Value = Settings.AutoHaki,
-    Callback = function(v)
-        Settings.AutoHaki = v
-    end
-})
-
-UI["AutoKen"] = Tabs.Attacks:Toggle({
-    Title = T("Auto Ken"),
-    Desc = "",
-    Value = Settings.AutoKen,
-    Callback = function(v)
-        Settings.AutoKen = v
-    end
-})
-
-UI["AutoV3"] = Tabs.Attacks:Toggle({
-    Title = T("Auto V3"),
-    Desc = T("Auto use race V3 ability"),
-    Value = Settings.AutoV3,
-    Callback = function(v)
-        Settings.AutoV3 = v
-    end
-})
-
-UI["AutoV4"] = Tabs.Attacks:Toggle({
-    Title = T("Auto V4"),
-    Desc = T("Auto activate race V4 when energy is full in combat"),
-    Value = Settings.AutoV4,
-    Callback = function(v)
-        Settings.AutoV4 = v == true
-    end
-})
-
-UI["SkipRaceV4"] = Tabs.Attacks:Toggle({
-    Title = T("Skip Race V4"),
-    Desc = T("Skip V4 targets and avoid nearby V4 players"),
-    Value = Settings.SkipRaceV4,
-    Callback = function(v)
-        Settings.SkipRaceV4 = v == true
-        if Settings.SkipRaceV4 and CurrentTarget then
-            local ok = select(1, EvaluateTarget(CurrentTarget))
-            if not ok then ResetTarget() end
-        end
-    end
-})
-
-UI["AutoSoru"] = Tabs.Attacks:Toggle({
-    Title = T("Auto Soru"),
-    Desc = "",
-    Value = Settings.AutoSoru,
-    Callback = function(v)
-        Settings.AutoSoru = v
-    end
-})
-
-UI["GravityTP"] = Tabs.Attacks:Toggle({
-    Title = T("Gravity F Teleport"),
-    Desc = T("With Gravity fruit, uses F to teleport to targets over 1000 studs away, then cancels the flight"),
-    Value = Settings.GravityTP,
-    Callback = function(v)
-        Settings.GravityTP = v
-    end
-})
-
-UI["AutoPortal"] = Tabs.Attacks:Toggle({
-    Title = T("Auto Portal"),
-    Desc = T("Automatically use Portal gateways when they save travel distance"),
-    Value = Settings.AutoPortal,
-    Callback = function(value)
-        Settings.AutoPortal = value == true
-    end
-})
-
-UI["AutoFlee"] = Tabs.Attacks:Toggle({
-    Title = T("Auto Flee"),
-    Desc = "",
-    Value = Settings.AutoFlee,
-    Callback = function(v)
-        Settings.AutoFlee = v
-    end
-})
-
-UI["AutoFleeHP"] = Tabs.Attacks:Slider({
-    Title = T("Flee HP threshold (%)"),
-    Value = { Min = 1, Max = 100, Default = Settings.AutoFleeHP },
-    Step = 1,
-    IsTextbox = true,
-    Callback = function(v)
-        Settings.AutoFleeHP = v
-    end
-})
-
-UI["ESP"] = Tabs.ESP:Toggle({
-    Title = T("Enable ESP"),
-    Value = Settings.ESP,
-    Callback = function(v)
-        Settings.ESP = v
-        if not v then
-            for _, p in ipairs(Players:GetPlayers()) do RemoveESP(p) end
-        end
-    end
-})
-
-UI["ESP_ShowName"] = Tabs.ESP:Toggle({
-    Title = T("Show Name"), Value = Settings.ESP_ShowName,
-    Callback = function(v) Settings.ESP_ShowName = v end
-})
-UI["ESP_ShowLevel"] = Tabs.ESP:Toggle({
-    Title = T("Show Level"), Value = Settings.ESP_ShowLevel,
-    Callback = function(v) Settings.ESP_ShowLevel = v end
-})
-UI["ESP_ShowHealth"] = Tabs.ESP:Toggle({
-    Title = T("Show Health"), Value = Settings.ESP_ShowHealth,
-    Callback = function(v) Settings.ESP_ShowHealth = v end
-})
-UI["ESP_ShowDistance"] = Tabs.ESP:Toggle({
-    Title = T("Show Distance"), Value = Settings.ESP_ShowDistance,
-    Callback = function(v) Settings.ESP_ShowDistance = v end
-})
-UI["ESP_ShowPVP"] = Tabs.ESP:Toggle({
-    Title = T("Show PVP"), Value = Settings.ESP_ShowPVP,
-    Callback = function(v) Settings.ESP_ShowPVP = v end
-})
-UI["ESP_FontSize"] = Tabs.ESP:Slider({
-    Title = T("Font Size"),
-    Value = { Min = 8, Max = 28, Default = Settings.ESP_FontSize },
-    Step = 1, IsTextbox = true,
-    Callback = function(v) Settings.ESP_FontSize = v end
-})
-
-UI["ServerRegion"] = Tabs.Server:Dropdown({
-    Title = T("Server Region"),
-    Desc = "",
-    Values = { T("Random"), "Oregon", "Florida", "Texas", "California", "Hong Kong", "Germany", "Brazil", "Singapore" },
-    Multi = false,
-    Value = Settings.ServerRegion,
-    Callback = function(v) Settings.ServerRegion = v end
-})
-
-UI["HopPlayerRange"] = Tabs.Server:Dropdown({
-    Title = T("Hop Player Range"),
-    Desc = T("Only hop to servers within this player range"),
-    Values = { "1-12", "3-12", "5-12", "7-12", "9-12" },
-    Multi = false,
-    Value = Settings.HopPlayerRange,
-    Callback = function(v)
-        Settings.HopPlayerRange = v
-        ApplyPlayerRange(v)
-    end
-})
-
-UI["HopBountyRange"] = Tabs.Server:Dropdown({
-    Title = T("Hop Bounty Range"),
-    Desc = T("Only hop to servers above this bounty"),
-    Values = { T("> 3M"), T("> 5M"), T("> 10M"), T("> 15M"), T("> 25M"), T("> 35M"), T("> 50M") },
-    Multi = false,
-    Value = Settings.HopBountyRange,
-    Callback = function(v)
-        Settings.HopBountyRange = v
-        ApplyBountyRange(v)
-    end
-})
-
-Tabs.Server:Button({
-    Title = T("Manual Hop"),
-    Desc = "",
-    Callback = function()
-        HopPhase = "idle"
-        ServerHopCache.List = nil
-        DoServerHop()
-    end
-})
-
-Tabs.Server:Section({
-    Title = T("Current Server ID"),
-    Desc = game.JobId
-})
-
-UI["MaxStaySeconds"] = Tabs.Server:Slider({
-    Title = T("Max Stay Per Server (s)"),
-    Desc = "",
-    Value = { Min = 60, Max = 1800, Default = Settings.MaxStaySeconds },
-    Step = 30,
-    IsTextbox = true,
-    Callback = function(v)
-        Settings.MaxStaySeconds = v
-    end
-})
-
-UI["LockTimeBounty"] = Tabs.Bounty:Slider({
-    Title = T("Lock Time"),
-    Desc = "",
-    Value = { Min = 60, Max = 150, Default = Settings.LockTime },
-    Step = 1,
-    IsTextbox = true,
-    Callback = function(value)
-        Settings.LockTime = value
-    end
-})
-
-UI["HoldWeapon"] = Tabs.Bounty:Dropdown({
-    Title = T("Hold Weapon"),
-    Desc = "",
-    Values = { "Melee", "Sword", "Blox Fruit", "Gun" },
-    Multi = false,
-    Value = Settings.HoldWeapon,
-    Callback = function(v) Settings.HoldWeapon = v end
-})
-
-UI["SelectTeam"] = Tabs.Bounty:Dropdown({
-    Title = T("Select Team"),
-    Desc = "",
-    Values = { "Pirates", "Marines" },
-    Multi = false,
-    Value = Settings.SelectTeam,
-    Callback = function(v)
-        Settings.SelectTeam = v
-        if not ConfigLoading then
-            ApplyTeam(v)
-        end
-    end
-})
-
-AddSeparator(Tabs.Bounty, T("Sea Travel"))
-
-do
-    local seaList = {
-        {
-            Title = "Travel Sea 1",
-            Remote = "TravelMain",
-            PlaceIds = { [2753915549] = true, [85211729168715] = true }
-        },
-        {
-            Title = "Travel Sea 2",
-            Remote = "TravelDressrosa",
-            PlaceIds = { [4442272183] = true, [79091703265657] = true }
-        },
-        {
-            Title = "Travel Sea 3",
-            Remote = "TravelZou",
-            PlaceIds = { [7449423635] = true, [100117331123089] = true }
-        }
-    }
-
-    for _, sea in ipairs(seaList) do
-        Tabs.Bounty:Button({
-            Title = T(sea.Title),
-            ActionText = ">",
-            AutoSave = false,
-            Callback = function()
-                if sea.PlaceIds[game.PlaceId] then
-                    WindUI:Notify({
-                        Type = "Warning",
-                        Title = T(sea.Title),
-                        Content = T("You are already in this sea!"),
-                        Duration = 3
-                    })
-                    return
-                end
-
-                WindUI:Notify({
-                    Type = "Info",
-                    Title = T(sea.Title),
-                    Content = T("Traveling to selected sea..."),
-                    Duration = 4
-                })
-
-                if HUD and HUD.QueueAutoReExecute then
-                    pcall(HUD.QueueAutoReExecute)
-                end
-
-                task.spawn(function()
-                    pcall(function()
-                        CommF:InvokeServer(sea.Remote)
-                    end)
-                end)
-            end
-        })
-    end
 end
 
 local HttpService = game:GetService("HttpService")
@@ -6204,106 +6021,6 @@ local function EnsureConfigFolder()
     return false
 end
 
-local function ListToMap(list)
-    local map = {}
-    if type(list) == "table" then
-        for _, key in ipairs(list) do map[key] = true end
-    end
-    return map
-end
-
-local SYNC_ITEMS = {
-    { "AutoBounty", "toggle", function() return Settings.AutoBounty end },
-    { "AutoRandomFruit", "toggle", function() return Settings.AutoRandomFruit end },
-    { "AutoStoreFruit", "toggle", function() return Settings.AutoStoreFruit end },
-    { "WebhookEnabled", "toggle", function() return Settings.WebhookEnabled end },
-    { "WebhookUrl", "value", function() return Settings.WebhookUrl end },
-    { "MeleeSkills", "multi", function() return ListToMap(Settings.MeleeSkills) end },
-    { "SwordSkills", "multi", function() return ListToMap(Settings.SwordSkills) end },
-    { "FruitSkills", "multi", function() return ListToMap(Settings.FruitSkills) end },
-    { "GunSkills", "multi", function() return ListToMap(Settings.GunSkills) end },
-    { "MeleeV4Only", "toggle", function() return Settings.V4Only.Melee end },
-    { "SwordV4Only", "toggle", function() return Settings.V4Only.Sword end },
-    { "FruitV4Only", "toggle", function() return Settings.V4Only["Blox Fruit"] end },
-    { "GunV4Only", "toggle", function() return Settings.V4Only.Gun end },
-    { "FPSBoost", "toggle", function() return Settings.FPSBoost end },
-    { "Language", "dropdown", function() return Settings.Language end },
-    { "WaterWalk", "toggle", function() return Settings.WaterWalk end },
-    { "FastAttack", "toggle", function() return Settings.FastAttack end },
-    { "FruitM1", "toggle", function() return Settings.FruitM1 end },
-    { "Dragonstorm", "toggle", function() return Settings.Dragonstorm end },
-    { "VoidFruitM1", "toggle", function() return Settings.VoidFruitM1 end },
-    { "AutoEnablePVP", "toggle", function() return Settings.AutoEnablePVP end },
-    { "AutoHaki", "toggle", function() return Settings.AutoHaki end },
-    { "AutoKen", "toggle", function() return Settings.AutoKen end },
-    { "AutoV3", "toggle", function() return Settings.AutoV3 end },
-    { "AutoV4", "toggle", function() return Settings.AutoV4 end },
-    { "SkipRaceV4", "toggle", function() return Settings.SkipRaceV4 end },
-    { "AutoSoru", "toggle", function() return Settings.AutoSoru end },
-    { "GravityTP", "toggle", function() return Settings.GravityTP end },
-    { "AutoPortal", "toggle", function() return Settings.AutoPortal end },
-    { "AutoFlee", "toggle", function() return Settings.AutoFlee end },
-    { "AutoFleeHP", "value", function() return Settings.AutoFleeHP end },
-    { "HoldWeapon", "dropdown", function() return Settings.HoldWeapon end },
-    { "SelectTeam", "dropdown", function() return Settings.SelectTeam end },
-    { "ESP", "toggle", function() return Settings.ESP end },
-    { "ESP_ShowName", "toggle", function() return Settings.ESP_ShowName end },
-    { "ESP_ShowLevel", "toggle", function() return Settings.ESP_ShowLevel end },
-    { "ESP_ShowHealth", "toggle", function() return Settings.ESP_ShowHealth end },
-    { "ESP_ShowDistance", "toggle", function() return Settings.ESP_ShowDistance end },
-    { "ESP_ShowPVP", "toggle", function() return Settings.ESP_ShowPVP end },
-    { "ESP_FontSize", "value", function() return Settings.ESP_FontSize end },
-    { "ServerRegion", "dropdown", function() return Settings.ServerRegion end },
-    { "HopPlayerRange", "dropdown", function() return Settings.HopPlayerRange end },
-    { "HopBountyRange", "dropdown", function() return Settings.HopBountyRange end },
-    { "LockTimeBounty", "value", function() return Settings.LockTime end },
-    { "MaxStaySeconds", "value", function() return Settings.MaxStaySeconds end },
-    { "AutoLoadConfig", "toggle", function() return Settings.AutoLoadConfig end },
-    { "AutoSaveConfig", "toggle", function() return Settings.AutoSaveConfig end }
-}
-
-for weaponTip, prefix in pairs({ Melee = "Melee", Sword = "Sword", ["Blox Fruit"] = "Fruit", Gun = "Gun" }) do
-    local keys = WeaponSkillKeys[weaponTip]
-    for _, key in ipairs(keys) do
-        local id = prefix .. "Hold" .. key
-        table.insert(SYNC_ITEMS, { id, "value", function()
-            local holds = Settings.Hold[weaponTip]
-            return holds and holds[key] or DEFAULT_SKILL_HOLD
-        end })
-    end
-end
-
-local function SetWidgetValue(widget, kind, value)
-    local preferSelect = (kind == "dropdown" or kind == "multi")
-    local order = preferSelect and { "Select", "Set" } or { "Set", "Select" }
-    for _, name in ipairs(order) do
-        local fn = widget[name]
-        if type(fn) == "function" then
-            if select(1, pcall(fn, widget, value)) then return true end
-        end
-    end
-    return false
-end
-
-local function SyncUITo()
-    for _, item in ipairs(SYNC_ITEMS) do
-        local id, kind, getter = item[1], item[2], item[3]
-        local widget = UI[id]
-        if widget then
-            local value = getter()
-            if kind == "toggle" then
-                value = value == true
-            elseif type(value) == "table" then
-                local list = {}
-                for key, on in pairs(value) do
-                    if on then list[#list + 1] = key end
-                end
-                value = list
-            end
-            SetWidgetValue(widget, kind, value)
-        end
-    end
-end
 
 local LastSaveError = nil
 local LastSaveOk = false
@@ -6386,7 +6103,7 @@ local function LoadConfig(silent)
         Settings.ConfigVersion = 2
     end
     ConfigLoading = true
-    SyncUITo()
+
     ConfigLoading = false
     if source ~= CONFIG_FILE then
         SaveConfig(true)
@@ -6394,98 +6111,7 @@ local function LoadConfig(silent)
     return true
 end
 
-AddSeparator(Tabs.Settings, T("Language"))
-
-UI["Language"] = Tabs.Settings:Dropdown({
-    Title = T("Language"),
-    Desc = T("Choose the interface language; the change applies instantly"),
-    Values = { "English", "Vietnamese" },
-    Multi = false,
-    Value = Settings.Language or "English",
-    AutoSave = false,
-    Callback = function(choice)
-        local previous = Lang.Current
-        Settings.Language = Lang.Apply(choice)
-        if not ConfigLoading and Settings.AutoSaveConfig then
-            SaveConfig(true)
-        end
-        if Settings.Language ~= previous then
-            WindUI:Notify({
-                Type = "Success",
-                Title = T("Language"),
-                Content = T("Interface language updated"),
-                Duration = 3
-            })
-        end
-    end
-})
-
-AddSeparator(Tabs.Settings, T("General"))
-
-UI["WaterWalk"] = Tabs.Settings:Toggle({
-    Title = T("Water Walk / Water Protection"),
-    Desc = T("Thickens the water plane and protects chase/Soru destinations"),
-    Value = Settings.WaterWalk,
-    Callback = function(value)
-        Settings.WaterWalk = value == true
-        RJR:ApplyWaterWalk(Settings.WaterWalk)
-    end
-})
-
-UI["FPSBoost"] = Tabs.Settings:Toggle({
-    Title = T("FPS Boost"),
-    Desc = T("Simplifies map and effects with frame-batched processing"),
-    Value = Settings.FPSBoost,
-    Callback = function(value)
-        Settings.FPSBoost = value == true
-        Stay.Performance:SetEnabled(Settings.FPSBoost)
-    end
-})
 Stay.Performance:SetEnabled(Settings.FPSBoost)
-
-UI["WebhookEnabled"] = Tabs.Settings:Toggle({
-    Title = T("Enable Bounty Webhook"),
-    Desc = T("Send a Discord notification when bounty is earned"),
-    Value = Settings.WebhookEnabled,
-    Callback = function(value)
-        Settings.WebhookEnabled = value == true
-    end
-})
-
-UI["WebhookUrl"] = Tabs.Settings:Input({
-    Title = T("Discord Webhook URL"),
-    Placeholder = "https://discord.com/api/webhooks/...",
-    Value = Settings.WebhookUrl,
-    Callback = function(value)
-        Settings.WebhookUrl = tostring(value or ""):match("^%s*(.-)%s*$")
-        if not ConfigLoading and Settings.AutoSaveConfig and SaveConfig then SaveConfig(true) end
-    end
-})
-
-AddSeparator(Tabs.Settings, T("Config Save"))
-
-UI["AutoSaveConfig"] = Tabs.Settings:Toggle({
-    Title = T("Auto Save On Change"),
-    Desc = "",
-    Value = Settings.AutoSaveConfig,
-    Callback = function(v)
-        Settings.AutoSaveConfig = v
-    end
-})
-
-UI["AutoLoadConfig"] = Tabs.Settings:Toggle({
-    Title = T("Auto Load On Start"),
-    Desc = "",
-    Value = Settings.AutoLoadConfig,
-    Callback = function(v)
-        Settings.AutoLoadConfig = v
-    end
-})
-
-Tabs.Settings:Button({
-    Title = T("Save Config"),
-    Callback = function() SaveConfig(false) end
-})
 
 ConfigExport = ConfigExport or {}
 
@@ -6574,85 +6200,6 @@ do
     end
 end
 
-local function CopyToClipboard(text)
-    if type(text) ~= "string" then return false end
-    local writers = {
-        setclipboard,
-        toclipboard,
-        writeclipboard,
-        type(syn) == "table" and syn.write_clipboard or nil
-    }
-    for _, writer in ipairs(writers) do
-        if type(writer) == "function" then
-            if select(1, pcall(writer, text)) then return true end
-        end
-    end
-    return false
-end
-
--- ═══════════════════════════════════════════════════════════════
--- SylPhin Discord tab (ported from AuUI).
--- ═══════════════════════════════════════════════════════════════
-;(function()
-    local DISCORD_INVITE_URL = "https://discord.com/invite/MDvKCqDmRm"
-    local DiscordCard = Tabs.Discord:Paragraph({
-        Title = "SylPhin Hub",
-        Desc = T("Join our Discord server") .. "\\n" .. DISCORD_INVITE_URL,
-        Thumbnail = "",
-        ThumbnailSize = 120,
-        Buttons = {{
-            Title = T("Copy Discord Invite Link"),
-            Callback = function()
-                local copied = CopyToClipboard(DISCORD_INVITE_URL)
-                WindUI:Notify({
-                    Type = copied and "Success" or "Warning",
-                    Title = "SylPhin Hub",
-                    Content = copied and T("Discord link copied") or T("Clipboard is not supported"),
-                    Duration = 3
-                })
-            end
-        }}
-    })
-    local thumb = DiscordCard and DiscordCard.UIElements and DiscordCard.UIElements.Thumbnail
-    if thumb then
-        thumb.BackgroundTransparency = 1
-        local img = Instance.new("ImageLabel")
-        img.Name = "BannerImage"
-        img.Size = UDim2.new(1, 0, 1, 0)
-        img.BackgroundTransparency = 1
-        img.Image = "rbxassetid://75843974586466"
-        img.ScaleType = Enum.ScaleType.Crop
-        img.Parent = thumb
-        local corner = Instance.new("UICorner")
-        corner.CornerRadius = UDim.new(0, 10)
-        corner.Parent = img
-    end
-end)()
-
-Tabs.Settings:Button({
-    Title = T("Export Config to Clipboard"),
-    Desc = T("Copies getgenv().Config = {...}; paste it before the loader line to import"),
-    AutoSave = false,
-    Callback = function()
-        CopyToClipboard(ConfigExport.Text(Settings))
-    end
-})
-
-Tabs.Settings:Button({
-    Title = T("Load Config"),
-    Callback = function() LoadConfig(false) end
-})
-
-Tabs.Settings:Button({
-    Title = T("Delete Config"),
-    AutoSave = false,
-    Callback = function()
-        if type(delfile) == "function" and type(isfile) == "function" and isfile(CONFIG_FILE) then
-            pcall(delfile, CONFIG_FILE)
-        end
-    end
-})
-
 local LastSavedSnapshot = nil
 task.spawn(function()
     while true do
@@ -6678,7 +6225,6 @@ if Settings.AutoLoadConfig then
         if InjectedConfig then
             ConfigLoading = true
             ApplyConfigTable(InjectedConfig)
-            SyncUITo()
             ConfigLoading = false
             if Settings.AutoSaveConfig then
                 SaveConfig(true)
@@ -6693,7 +6239,6 @@ else
     ConfigLoading = false
     if InjectedConfig then
         ApplyConfigTable(InjectedConfig)
-        SyncUITo()
     end
     TeamConfigReady = true
     if Settings.AutoSaveConfig then
