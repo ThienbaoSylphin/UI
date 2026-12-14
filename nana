@@ -4176,6 +4176,8 @@ SetupHUD()
 end
 
 local ServerHopCache = { List = nil, Fetching = false }
+local HopPhase = "idle"
+local HopPrepStartY = nil
 
 local function MatchRegion(info)
     if not info then return false end
@@ -4304,6 +4306,92 @@ local function PickServer(servers)
         return fallback[math.random(1, #fallback)], true
     end
     return nil, false
+end
+
+function HopActive()
+    return HopPhase ~= "idle"
+end
+
+local HopAscendThread = nil
+local function StartHopAscend()
+    if HopAscendThread then return end
+    if not HopPrepStartY then
+        local hrp0 = GetHRP(LocalPlayer)
+        HopPrepStartY = hrp0 and hrp0.Position.Y or 0
+    end
+    HopAscendThread = task.spawn(function()
+        while HopActive() do
+            local hrp = GetHRP(LocalPlayer)
+            if hrp then
+                if hrp.Position.Y - HopPrepStartY < 1500 then
+                    SafeCall(FleeUpLogic)
+                else
+                    FlyStop()
+                end
+            end
+            task.wait(0.1)
+        end
+        FlyStop()
+        ClearFlightComponents()
+        local char = LocalPlayer.Character
+        if char then SetCharNoclip(char, false) end
+        HopPrepStartY = nil
+        HopAscendThread = nil
+    end)
+end
+
+local HopInterruptedByDanger = false
+local HOP_LANDING_GRACE = 5
+local HOP_DELAY = 5
+local HopCooldownUntil = 0
+local HopWaitUntil = 0
+
+local function BeginHopMatch()
+    HopPhase = "matching"
+    task.spawn(function()
+        local servers = GetServerList()
+        local target = PickServer(servers)
+        if not target then
+            ServerHopCache.List = nil
+            servers = GetServerList()
+            target = PickServer(servers)
+        end
+
+        if not HopActive() then return end
+
+        if not target then
+            task.wait(3)
+            HopPhase = "idle"
+            HopCooldownUntil = tick() + HOP_LANDING_GRACE
+            return
+        end
+
+        if IsBountyAtRisk() then
+            HopPhase = "preparing"
+            HopInterruptedByDanger = true
+            return
+        end
+
+        local browser = ReplicatedStorage:FindFirstChild("__ServerBrowser")
+        if browser then
+            -- Final gate: never leave while bounty/honor is at risk (fresh read, not the 0.5s cache).
+            if GetCombatStatus() == "BountyAtRisk" then
+                HopPhase = "preparing"
+                HopInterruptedByDanger = true
+                return
+            end
+            if not HopActive() or (CurrentTarget and not Stay.Armed) then
+                return
+            end
+            HUD.QueueAutoReExecute()
+            if ServerHopCache.List then
+                ServerHopCache.List[target.Job] = nil
+            end
+            pcall(function() browser:InvokeServer("teleport", target.Job) end)
+        end
+        task.wait(5)
+        HopPhase = "idle"
+    end)
 end
 
 local function DoServerHop()
