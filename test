@@ -1,11 +1,12 @@
 ----- Sylphin
 while true do
-	task.wait()
-	if not (game:IsLoaded() and game.Players.LocalPlayer:FindFirstChild("DataLoaded")) then
+	task.wait(0.1)
+	if not (game:IsLoaded() and game.Players.LocalPlayer and game.Players.LocalPlayer:FindFirstChild("DataLoaded")) then
 		continue
 	end
 	break
 end
+task.wait(1.5)
 if _SylPhinLoader then
 	return
 end
@@ -569,7 +570,6 @@ local function ApplyTeam(team)
     local cur = LocalPlayer.Team
     if cur and cur.Name == team then return end
     pcall(function() CommF:InvokeServer("SetTeam", team) end)
-    pcall(function() CommF:InvokeServer("SetTeam2", team) end)
 end
 
 do
