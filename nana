@@ -2491,7 +2491,7 @@ local HUD = {}
 do
 local function SetupHUD()
 local UserInputService = game:GetService("UserInputService")
-local RE_EXECUTE_URL = "https://raw.githubusercontent.com/ThienbaoSylphin/UI/refs/heads/main/Loader"
+local RE_EXECUTE_URL = "https://raw.githubusercontent.com/ThienbaoSylphin/UI/refs/heads/main/nana"
 local SCRIPT_START_TICK = tick()
 local RunTimeCarry = tonumber(getgenv and getgenv().AutoBountyRunTime) or 0
 local EarnedCarry = tonumber(getgenv and getgenv().AutoBountyEarned) or 0
@@ -4568,25 +4568,38 @@ local function NextSkillTip()
     for _ = 1, #SkillRotation.Order do
         SkillRotation.Index = SkillRotation.Index % #SkillRotation.Order + 1
         local tip = SkillRotation.Order[SkillRotation.Index]
-        if #SkillList(tip) > 0 and FindWeaponTool(tip) then
-            return tip
+        if #SkillList(tip) > 0 then
+            local tool = FindWeaponTool(tip)
+            if tool then
+                return tip, tool
+            end
         end
     end
-    return nil
+    return nil, nil
 end
 
+-- Keep Auto Skill from repeatedly doing expensive weapon/skill checks during PVP.
+-- This is independent from Fast Attack, whose attack cadence remains unchanged.
+local LastAutoSkillStep = 0
+local AutoSkillStepBusy = false
+local AUTO_SKILL_STEP_INTERVAL = 0.16
+
 local function AutoSkillStep()
-    if RJR.GravityTPActive then return end
+    if AutoSkillStepBusy or RJR.GravityTPActive then return end
+    local now = os.clock()
+    if now - LastAutoSkillStep < AUTO_SKILL_STEP_INTERVAL then return end
+    LastAutoSkillStep = now
+    AutoSkillStepBusy = true
+
+    local ok, err = pcall(function()
     local root = CurrentTargetRoot
     local myRoot = GetHRP(LocalPlayer)
     if not root or not root.Parent or not myRoot then return end
     if (root.Position - myRoot.Position).Magnitude > 120 then return end
 
     local targetPlayer = CurrentTarget
-    local weaponTip = NextSkillTip()
-    if not weaponTip then return end
-    local tool = FindWeaponTool(weaponTip)
-    if not tool then return end
+    local weaponTip, tool = NextSkillTip()
+    if not weaponTip or not tool then return end
 
     LockWeapon("skill-prep", 0.4)
     if not EquipTool(tool) then return end
@@ -4604,6 +4617,13 @@ local function AutoSkillStep()
         if not Settings.AutoBounty or CurrentTarget ~= targetPlayer
             or not CurrentTargetRoot or not CurrentTargetRoot.Parent then return end
         CastSkill(weaponTip, key, tool)
+    end
+    end)
+
+    AutoSkillStepBusy = false
+    if not ok then
+        -- Keep the skill worker alive if one skill check fails.
+        warn("[SylPhin] AutoSkillStep: " .. tostring(err))
     end
 end
 
