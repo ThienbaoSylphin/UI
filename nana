@@ -1,10 +1,6 @@
 ----- Sylphin
-while true do
-	task.wait()
-	if not (game:IsLoaded() and game.Players.LocalPlayer:FindFirstChild("DataLoaded")) then
-		continue
-	end
-	break
+while not (game:IsLoaded() and game.Players.LocalPlayer and game.Players.LocalPlayer:FindFirstChild("DataLoaded")) do
+	task.wait(0.25)
 end
 if _SylPhinLoader then
 	return
@@ -1141,7 +1137,7 @@ do
 
     -- Triệt tiêu template VFX sẵn trong ReplicatedStorage (chỉ disable, không Destroy để tránh lỗi game)
     local function SweepReplicatedVFX(self, runId, budget)
-        local targets = { "Effect", "FX", "VFX", "Assets", "Modules" }
+        local targets = { "Effect", "FX", "VFX", "Assets" }
         local t0 = os.clock()
         for _, name in ipairs(targets) do
             if not self.Enabled or self.RunId ~= runId then return end
@@ -1154,7 +1150,7 @@ do
                     if obj and obj.Parent and VFX_CLASSES[obj.ClassName] then
                         DisableVFX(obj)
                     end
-                    if i % 128 == 0 and os.clock() - t0 >= budget then
+                    if i % 32 == 0 and os.clock() - t0 >= budget then
                         task.wait()
                         t0 = os.clock()
                     end
@@ -1169,44 +1165,11 @@ do
             local budget = self.BudgetSec
             local t0 = os.clock()
 
-            -- 1. Lighting + chặn Effect module + quét template VFX trong ReplicatedStorage
+            -- 1. Lighting + chặn Effect module ngay lập tức (nhẹ, không gây khựng lúc mới vào server)
             SweepLighting(self.Lighting)
             HookClientEffectModule()
-            SweepReplicatedVFX(self, runId, budget)
 
-            -- 2. Quét Map theo từng nhánh con
-            local map = Cache.Map
-            if map and map.Parent then
-                for _, chunk in ipairs(map:GetChildren()) do
-                    if not self.Enabled or self.RunId ~= runId then return end
-                    local list = chunk:GetDescendants()
-                    list[#list + 1] = chunk
-                    for i = 1, #list do
-                        if not self.Enabled or self.RunId ~= runId then return end
-                        local obj = list[i]
-                        if obj and obj.Parent then
-                            local cls = obj.ClassName
-                            if PART_CLASSES[cls] then
-                                pcall(HideMapPart, obj)
-                            elseif MAP_DESTROY_CLASSES[cls] then
-                                if cls ~= "Highlight" or obj.Name ~= "ESP_Highlight" then
-                                    pcall(SafeDestroy, obj)
-                                end
-                            end
-                        end
-                        if i % 128 == 0 and os.clock() - t0 >= budget then
-                            task.wait()
-                            t0 = os.clock()
-                        end
-                    end
-                    if os.clock() - t0 >= budget then
-                        task.wait()
-                        t0 = os.clock()
-                    end
-                end
-            end
-
-            -- 3. Quét _WorldOrigin (giữ nguyên SafeZones, VArenaDimension, Locations, Spawns)
+            -- 2. Quét _WorldOrigin ngay để triệt hiệu ứng chiêu thức tức thì
             local origin = Cache.Origin
             if origin and origin.Parent then
                 for _, child in ipairs(origin:GetChildren()) do
@@ -1231,7 +1194,7 @@ do
                                     pcall(DisableGuiFX, obj)
                                 end
                             end
-                            if i % 96 == 0 and os.clock() - t0 >= budget then
+                            if i % 32 == 0 and os.clock() - t0 >= budget then
                                 task.wait()
                                 t0 = os.clock()
                             end
@@ -1240,7 +1203,7 @@ do
                 end
             end
 
-            -- 4. Characters / Enemies / NPCs / Boats: tắt VFX và tắt CastShadow
+            -- 3. Characters / Enemies / NPCs / Boats: tắt VFX và tắt CastShadow
             for _, folder in ipairs({ Cache.Characters, Cache.Enemies, Cache.NPCs, Cache.Boats }) do
                 if folder and folder.Parent then
                     local list = folder:GetDescendants()
@@ -1255,11 +1218,49 @@ do
                                 pcall(DisableShadow, obj)
                             end
                         end
-                        if i % 128 == 0 and os.clock() - t0 >= budget then
+                        if i % 32 == 0 and os.clock() - t0 >= budget then
                             task.wait()
                             t0 = os.clock()
                         end
                     end
+                end
+            end
+
+            -- Chờ 2s để Roblox stream xong địa hình sau khi hop rồi mới dọn Map & VFX template
+            task.wait(2)
+            if not self.Enabled or self.RunId ~= runId then return end
+            RefreshCache()
+            t0 = os.clock()
+
+            SweepReplicatedVFX(self, runId, budget)
+
+            -- 4. Quét Map theo từng nhánh con (giãn nhịp mỗi 32 vật thể + nghỉ cuối mỗi chunk)
+            local map = Cache.Map
+            if map and map.Parent then
+                for _, chunk in ipairs(map:GetChildren()) do
+                    if not self.Enabled or self.RunId ~= runId then return end
+                    local list = chunk:GetDescendants()
+                    list[#list + 1] = chunk
+                    for i = 1, #list do
+                        if not self.Enabled or self.RunId ~= runId then return end
+                        local obj = list[i]
+                        if obj and obj.Parent then
+                            local cls = obj.ClassName
+                            if PART_CLASSES[cls] then
+                                pcall(HideMapPart, obj)
+                            elseif MAP_DESTROY_CLASSES[cls] then
+                                if cls ~= "Highlight" or obj.Name ~= "ESP_Highlight" then
+                                    pcall(SafeDestroy, obj)
+                                end
+                            end
+                        end
+                        if i % 32 == 0 and os.clock() - t0 >= budget then
+                            task.wait()
+                            t0 = os.clock()
+                        end
+                    end
+                    task.wait()
+                    t0 = os.clock()
                 end
             end
 
@@ -1290,7 +1291,7 @@ do
                                 pcall(DisableGuiFX, obj)
                             end
                         end
-                        if i % 128 == 0 and os.clock() - t0 >= budget then
+                        if i % 32 == 0 and os.clock() - t0 >= budget then
                             task.wait()
                             t0 = os.clock()
                         end
@@ -2589,10 +2590,18 @@ do
         Net
     }) do
         if container then
-            for _, child in ipairs(container:GetDescendants()) do
-                BindFXRemote(child)
-            end
             container.DescendantAdded:Connect(BindFXRemote)
+            task.spawn(function()
+                local list = container:GetDescendants()
+                local t0 = os.clock()
+                for i = 1, #list do
+                    BindFXRemote(list[i])
+                    if i % 64 == 0 and os.clock() - t0 >= 0.0005 then
+                        task.wait()
+                        t0 = os.clock()
+                    end
+                end
+            end)
         end
     end
 end
@@ -3506,8 +3515,13 @@ local function CreateInfoPanel()
     avatar.BorderSizePixel = 0
     avatar.Parent = avatarWrap
     addCorner(avatar, UDim.new(1, 0))
-    pcall(function()
-        avatar.Image = Players:GetUserThumbnailAsync(LocalPlayer.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+    task.spawn(function()
+        local ok, img = pcall(function()
+            return Players:GetUserThumbnailAsync(LocalPlayer.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+        end)
+        if ok and avatar and avatar.Parent then
+            avatar.Image = img
+        end
     end)
 
     label(left, "PlayerName", LocalPlayer.Name, UDim2.fromOffset(52, 2), UDim2.fromOffset(182, 20), 15, C.Ink, true)
@@ -4125,8 +4139,8 @@ local function BuildReExecuteScript()
         and env.ScriptUrl or RE_EXECUTE_URL
 
     local parts = {
-        "repeat task.wait() until game:IsLoaded() and game.Players.LocalPlayer",
-        "task.wait(5)",
+        "repeat task.wait(0.25) until game:IsLoaded() and game.Players.LocalPlayer and game.Players.LocalPlayer:FindFirstChild(\"DataLoaded\")",
+        "task.wait(2)",
         "getgenv().AutoBountyMainLoaded = nil",
         "getgenv().AutoBountyMainReady = nil",
         "_SylPhinLoader = nil"
@@ -6044,9 +6058,17 @@ do
 
     local function SweepLava(container)
         if not container then return end
-        pcall(function()
-            for _, v in ipairs(container:GetDescendants()) do
-                CheckAndDestroyLava(v)
+        task.spawn(function()
+            task.wait(2.2)
+            local ok, list = pcall(function() return container:GetDescendants() end)
+            if not ok or type(list) ~= "table" then return end
+            local t0 = os.clock()
+            for i = 1, #list do
+                CheckAndDestroyLava(list[i])
+                if i % 64 == 0 and os.clock() - t0 >= 0.0005 then
+                    task.wait()
+                    t0 = os.clock()
+                end
             end
         end)
     end
