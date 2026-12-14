@@ -775,393 +775,505 @@ local Stay = {
     end
 }
 
--- Light FPS Boost + Smooth Skill VFX Killer (Không đụng Map, chỉ hạ đồ họa toàn cục & chặn hiệu ứng chiêu 0-lag)
+-- Ultra FPS Boost + Skill VFX Killer (Mobile - No Map Touch): chặn VFX & rung camera từ gốc, không đụng Map, hạ đồ họa toàn cục mức thấp nhất.
 do
-    local Players = game:GetService("Players")
-    local Workspace = game:GetService("Workspace")
-    local Lighting = game:GetService("Lighting")
-    local LocalPlayer = Players.LocalPlayer
-
     local Boost = {
         Enabled = false,
-        Connections = {},
-        SavedLighting = nil,
-        SavedTerrain = nil,
-        SavedQuality = nil,
-        SavedMeshDetail = nil
+        RunId = 0,
+        Lighting = game:GetService("Lighting"),
+        FlagName = "RemoteEventSingleInvocationSizeLimit",
+        BudgetSec = 0.001,
+        EffectHooked = false
     }
     Stay.Performance = Boost
 
-    local VFX_CLASSES = {
-        ParticleEmitter = true,
-        Trail = true,
-        Beam = true,
-        Fire = true,
-        Smoke = true,
-        Sparkles = true,
-        PointLight = true,
-        SpotLight = true,
-        SurfaceLight = true
-    }
-
-    local POST_FX_CLASSES = {
-        BloomEffect = true,
-        BlurEffect = true,
-        ColorCorrectionEffect = true,
-        DepthOfFieldEffect = true,
-        SunRaysEffect = true
-    }
-
-    -- Các thư mục hệ thống tuyệt đối KHÔNG ẩn BasePart (giữ nguyên Map, nhân vật, quái, thuyền, marker...)
-    local PROTECTED_WORKSPACE_ROOTS = {
-        Map = true,
-        Characters = true,
-        Enemies = true,
-        NPCs = true,
-        Boats = true,
-        Vehicles = true,
-        SeaBeasts = true,
-        Terrain = true,
-        Camera = true,
-        _WorldOrigin = true,
-        WorldOrigin = true,
-        RJRBountyTweenPart = true
-    }
-
-    local PROTECTED_ORIGIN_FOLDERS = {
-        Locations = true,
-        SafeZones = true,
-        PlayerSpawns = true,
-        EnemySpawns = true,
-        VArena = true
-    }
-
-    local ZERO_NUM_SEQ = NumberSequence.new(1)
-    local SET_HIDDEN = sethiddenproperty or sethiddenprop
-
-    local function TrackConn(conn)
-        if conn then
-            table.insert(Boost.Connections, conn)
-        end
-        return conn
-    end
-
-    local function ClearConnections()
-        for i = #Boost.Connections, 1, -1 do
-            local conn = Boost.Connections[i]
-            Boost.Connections[i] = nil
-            pcall(function() conn:Disconnect() end)
-        end
-    end
-
-    local function IsInsideProtectedOrigin(obj, originRoot)
-        local cur = obj
-        while cur and cur ~= originRoot do
-            if PROTECTED_ORIGIN_FOLDERS[cur.Name] then
-                return true
-            end
-            cur = cur.Parent
-        end
-        return false
-    end
-
-    -- Diệt VFX hạt/tia/ánh sáng 1 lần duy nhất (không tạo vòng lặp đánh nhau với TweenService)
-    local function KillVFX(obj)
-        if not obj or not obj.Parent then return end
-        local cls = obj.ClassName
-
-        if VFX_CLASSES[cls] then
-            pcall(function()
-                obj.Enabled = false
-                if cls == "ParticleEmitter" then
-                    obj.Rate = 0
-                    obj.Transparency = ZERO_NUM_SEQ
-                elseif cls == "Trail" or cls == "Beam" then
-                    obj.Transparency = ZERO_NUM_SEQ
-                elseif cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" then
-                    obj.Brightness = 0
-                end
-            end)
-        elseif cls == "Explosion" then
-            pcall(function()
-                obj.Visible = false
-            end)
-        end
-    end
-
-    -- Ẩn part chiêu thức bằng LocalTransparencyModifier (tốn 0% CPU khi game tween Transparency)
-    local function HideSkillObject(obj)
-        if not obj or not obj.Parent then return end
-        if obj.Name == "RJRBountyTweenPart" or obj.Name == "FXDodge" then return end
-
-        local cls = obj.ClassName
-        if VFX_CLASSES[cls] or cls == "Explosion" then
-            KillVFX(obj)
-            return
-        end
-
-        if obj:IsA("BasePart") then
-            pcall(function()
-                obj.LocalTransparencyModifier = 1
-                if obj.CastShadow then
-                    obj.CastShadow = false
-                end
-            end)
-        elseif cls == "Decal" or cls == "Texture" then
-            pcall(function()
-                obj.Transparency = 1
-            end)
-        elseif cls == "Highlight" then
-            pcall(function()
-                obj.Enabled = false
-            end)
-        end
-    end
-
-    -- Hạ đồ họa toàn cục (Lighting, Terrain, QualityLevel) về mức thấp nhất — KHÔNG chạm vào Workspace.Map
-    local function ApplyLowGraphics(enable)
-        local renderOk, renderSettings = pcall(function()
-            return settings().Rendering
+    -- 1. Tắt rung camera từ gốc (CameraShaker + Humanoid.CameraOffset, 0% CPU mỗi frame)
+    do
+        local ok, shaker = pcall(function()
+            return require(ReplicatedStorage:WaitForChild("Util"):WaitForChild("CameraShaker"))
         end)
-
-        if enable then
-            if renderOk and renderSettings then
-                if Boost.SavedQuality == nil then
-                    pcall(function() Boost.SavedQuality = renderSettings.QualityLevel end)
+        if ok and type(shaker) == "table" then
+            for _, fnName in ipairs({ "Shake", "ShakeOnce", "ShakeSustain", "StartShake" }) do
+                local orig = shaker[fnName]
+                if type(orig) == "function" then
+                    shaker[fnName] = function(self, ...)
+                        if Boost.Enabled then return end
+                        return orig(self, ...)
+                    end
                 end
-                if Boost.SavedMeshDetail == nil then
-                    pcall(function() Boost.SavedMeshDetail = renderSettings.MeshPartDetailLevel end)
+            end
+        end
+
+        local camOffsetConn
+        local function BindCameraOffset(char)
+            if camOffsetConn then camOffsetConn:Disconnect(); camOffsetConn = nil end
+            if not char then return end
+            local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 5)
+            if not hum then return end
+            if Boost.Enabled and hum.CameraOffset ~= Vector3.zero then
+                hum.CameraOffset = Vector3.zero
+            end
+            camOffsetConn = hum:GetPropertyChangedSignal("CameraOffset"):Connect(function()
+                if Boost.Enabled and hum.CameraOffset ~= Vector3.zero then
+                    hum.CameraOffset = Vector3.zero
                 end
-                pcall(function() renderSettings.QualityLevel = Enum.QualityLevel.Level01 end)
-                pcall(function() renderSettings.MeshPartDetailLevel = Enum.MeshPartDetailLevel.Level01 end)
-            end
-
-            if not Boost.SavedLighting then
-                Boost.SavedLighting = {
-                    GlobalShadows = Lighting.GlobalShadows,
-                    FogEnd = Lighting.FogEnd,
-                    FogStart = Lighting.FogStart,
-                    EnvironmentDiffuseScale = Lighting.EnvironmentDiffuseScale,
-                    EnvironmentSpecularScale = Lighting.EnvironmentSpecularScale,
-                    ShadowSoftness = Lighting.ShadowSoftness
-                }
-            end
-
-            pcall(function()
-                Lighting.GlobalShadows = false
-                Lighting.FogEnd = 9e9
-                Lighting.FogStart = 9e9
-                Lighting.EnvironmentDiffuseScale = 0
-                Lighting.EnvironmentSpecularScale = 0
-                Lighting.ShadowSoftness = 0
             end)
+        end
+        if LocalPlayer.Character then task.spawn(BindCameraOffset, LocalPlayer.Character) end
+        LocalPlayer.CharacterAdded:Connect(BindCameraOffset)
+    end
 
-            for _, child in ipairs(Lighting:GetChildren()) do
-                local cls = child.ClassName
-                if POST_FX_CLASSES[cls] then
-                    pcall(function() child.Enabled = false end)
-                elseif cls == "Atmosphere" then
-                    pcall(function()
-                        child.Density = 0
-                        child.Haze = 0
-                        child.Glare = 0
-                    end)
-                elseif cls == "Clouds" then
-                    pcall(function()
-                        child.Enabled = false
-                        child.Cover = 0
-                    end)
+    -- 2. Chặn client Effect module của Blox Fruits trước khi hiệu ứng chiêu kịp spawn (0% CPU)
+    local NOOP = function() end
+    local DUMMY_FX = {}
+    setmetatable(DUMMY_FX, {
+        __index = function() return NOOP end,
+        __call = NOOP
+    })
+
+    local function HookClientEffectModule()
+        if Boost.EffectHooked then return end
+        Boost.EffectHooked = true
+        task.spawn(function()
+            local effMod = ReplicatedStorage:FindFirstChild("Effect")
+            if effMod and effMod:IsA("ModuleScript") then
+                local ok, mod = pcall(require, effMod)
+                if ok and type(mod) == "table" then
+                    for _, fnName in ipairs({ "new", "Play", "Create", "Run", "Start" }) do
+                        local orig = mod[fnName]
+                        if type(orig) == "function" then
+                            mod[fnName] = function(...)
+                                if Boost.Enabled then return DUMMY_FX end
+                                return orig(...)
+                            end
+                        end
+                    end
                 end
             end
+        end)
+    end
+
+    local ZERO_NUM_SEQ = NumberSequence.new(0)
+    local FULL_TRANS_SEQ = NumberSequence.new(1)
+    local ZERO_RANGE = NumberRange.new(0)
+    local ZERO_VEC = Vector3.zero
+
+    local VFX_CLASSES = {
+        ParticleEmitter = true, Trail = true, Beam = true,
+        Fire = true, Smoke = true, Sparkles = true, Explosion = true,
+        PointLight = true, SpotLight = true, SurfaceLight = true, Highlight = true
+    }
+
+    local PART_CLASSES = {
+        Part = true, MeshPart = true, UnionOperation = true,
+        WedgePart = true, CornerWedgePart = true, TrussPart = true,
+        SpawnLocation = true, Seat = true, VehicleSeat = true,
+        IntersectOperation = true, NegateOperation = true
+    }
+
+    local FX_STRIP_CLASSES = {
+        Decal = true, Texture = true, SurfaceAppearance = true
+    }
+
+    local FX_GUI_CLASSES = {
+        BillboardGui = true, SurfaceGui = true
+    }
+
+    local LIGHT_DESTROY_CLASSES = {
+        Atmosphere = true, Clouds = true
+    }
+
+    local ORIGIN_PROTECTED_NAMES = {
+        SafeZones = true,
+        VArenaDimension = true,
+        Locations = true,
+        EnemySpawns = true,
+        PlayerSpawns = true
+    }
+
+    local TRACKED_CLASSES = {}
+    for k in pairs(VFX_CLASSES) do TRACKED_CLASSES[k] = true end
+    for k in pairs(PART_CLASSES) do TRACKED_CLASSES[k] = true end
+    for k in pairs(FX_STRIP_CLASSES) do TRACKED_CLASSES[k] = true end
+    for k in pairs(FX_GUI_CLASSES) do TRACKED_CLASSES[k] = true end
+    TRACKED_CLASSES.SpecialMesh = true
+
+    local LOCKED_PARTS = setmetatable({}, { __mode = "k" })
+    local LOCKED_POST = setmetatable({}, { __mode = "k" })
+
+    local function SafeDestroy(obj)
+        obj:Destroy()
+    end
+
+    -- Ẩn cứng Part hiệu ứng chiêu bằng Transparency = 1 (LocalTransparencyModifier chỉ có tác dụng trên nhân vật của mình)
+    local function HideSkillPart(obj)
+        if obj.Name == "FXDodge" or obj.Name == "RJRBountyTweenPart" then return end
+        if obj.CastShadow then obj.CastShadow = false end
+        if obj.Reflectance ~= 0 then obj.Reflectance = 0 end
+        if obj.Transparency < 1 then obj.Transparency = 1 end
+        if not LOCKED_PARTS[obj] then
+            LOCKED_PARTS[obj] = true
+            obj:GetPropertyChangedSignal("Transparency"):Connect(function()
+                if Boost.Enabled and obj.Parent and obj.Transparency < 1 then
+                    obj.Transparency = 1
+                end
+            end)
+        end
+    end
+
+    local function ZeroSpecialMesh(obj)
+        obj.Scale = ZERO_VEC
+    end
+
+    local function DisableGuiFX(obj)
+        if obj.Name == "AxiomTag" then return end
+        if obj.Enabled then obj.Enabled = false end
+    end
+
+    local function DisableShadow(obj)
+        if obj.CastShadow then obj.CastShadow = false end
+    end
+
+    local function DisablePostEffect(obj)
+        -- Giữ lại Lighting.Blur làm fallback cho AutoKen
+        if obj.ClassName == "BlurEffect" and obj.Name == "Blur" then return end
+        if obj.Enabled then obj.Enabled = false end
+        if not LOCKED_POST[obj] then
+            LOCKED_POST[obj] = true
+            obj:GetPropertyChangedSignal("Enabled"):Connect(function()
+                if Boost.Enabled and obj.Parent and obj.Enabled then
+                    obj.Enabled = false
+                end
+            end)
+        end
+    end
+
+    -- Diệt triệt để ParticleEmitter (kể cả khi game gọi :Emit), Beam, Trail, Light, Explosion
+    local function DisableVFXInner(obj)
+        local cls = obj.ClassName
+        if cls == "ParticleEmitter" then
+            obj.Enabled = false
+            obj.Rate = 0
+            obj.Transparency = FULL_TRANS_SEQ
+            obj.Size = ZERO_NUM_SEQ
+            obj.Lifetime = ZERO_RANGE
+            obj.LightEmission = 0
+            obj:Clear()
+        elseif cls == "Trail" then
+            obj.Enabled = false
+            obj.Transparency = FULL_TRANS_SEQ
+            obj.Lifetime = 0
+            obj.LightEmission = 0
+        elseif cls == "Beam" then
+            obj.Enabled = false
+            obj.Transparency = FULL_TRANS_SEQ
+            obj.Width0 = 0
+            obj.Width1 = 0
+            obj.LightEmission = 0
+        elseif cls == "Explosion" then
+            obj.Visible = false
+        elseif cls == "Highlight" then
+            if obj.Name ~= "ESP_Highlight" then
+                obj.Enabled = false
+            end
+        elseif cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" then
+            obj.Enabled = false
+            obj.Brightness = 0
+            obj.Range = 0
+        else
+            obj.Enabled = false
+        end
+    end
+
+    local function DisableVFX(obj)
+        if obj.ClassName == "Highlight" and obj.Name == "ESP_Highlight" then return end
+        pcall(DisableVFXInner, obj)
+    end
+
+    local Cache = {}
+    local function RefreshCache()
+        local origin = Workspace:FindFirstChild("_WorldOrigin")
+        Cache.Map = Workspace:FindFirstChild("Map")
+        Cache.Origin = origin
+        Cache.SafeZones = origin and origin:FindFirstChild("SafeZones") or nil
+        Cache.VArena = origin and origin:FindFirstChild("VArenaDimension") or nil
+        Cache.Characters = Workspace:FindFirstChild("Characters")
+        Cache.Enemies = Workspace:FindFirstChild("Enemies")
+        Cache.NPCs = Workspace:FindFirstChild("NPCs")
+        Cache.Boats = Workspace:FindFirstChild("Boats")
+        Cache.Cam = Workspace.CurrentCamera
+    end
+
+    -- Phân loại vùng: BỎ QUA HOÀN TOÀN Map để không xung đột StreamingEnabled
+    local function ClassifyZone(obj)
+        local map = Cache.Map
+        local origin = Cache.Origin
+        local safeZones = Cache.SafeZones
+        local vArena = Cache.VArena
+        local chars = Cache.Characters
+        local enemies = Cache.Enemies
+        local npcs = Cache.NPCs
+        local boats = Cache.Boats
+        local cam = Cache.Cam or Workspace.CurrentCamera
+
+        local top = obj
+        local p = obj.Parent
+        while p and p ~= Workspace do
+            if p == map then return "map" end
+            if p == safeZones or p == vArena then return "protected" end
+            if p == origin then
+                if ORIGIN_PROTECTED_NAMES[top.Name] then return "protected" end
+                return "origin"
+            end
+            if p == chars or p == enemies or p == npcs or p == boats then return "entity" end
+            if p == cam then return "cam" end
+            top = p
+            p = p.Parent
+        end
+
+        if top == map then return "map" end
+        if top == origin then return "protected" end
+        if top == chars or top == enemies or top == npcs or top == boats then return "entity" end
+        if top == cam then return "cam" end
+        if top.Name == "RJRBountyTweenPart" or top:IsA("Terrain") or top:IsA("Tool") then
+            return "protected"
+        end
+        if top:IsA("Model") and (top:FindFirstChildOfClass("Humanoid") or top:FindFirstChildOfClass("VehicleSeat") or top:FindFirstChildOfClass("Seat")) then
+            return "entity"
+        end
+        return "loose_fx"
+    end
+
+    local function SweepLighting(lighting)
+        for _, obj in ipairs(lighting:GetDescendants()) do
+            local cls = obj.ClassName
+            if LIGHT_DESTROY_CLASSES[cls] then
+                pcall(SafeDestroy, obj)
+            elseif obj:IsA("PostEffect") then
+                pcall(DisablePostEffect, obj)
+            end
+        end
+    end
+
+    -- Chỉ quét VFX nhẹ trong ReplicatedStorage.Effect (bỏ Assets/Modules nặng RAM)
+    local function SweepEffectTemplates(self, runId, budget)
+        local root = ReplicatedStorage:FindFirstChild("Effect")
+        if not root then return end
+        local t0 = os.clock()
+        local list = root:GetDescendants()
+        for i = 1, #list do
+            if not self.Enabled or self.RunId ~= runId then return end
+            local obj = list[i]
+            if obj and obj.Parent and VFX_CLASSES[obj.ClassName] then
+                DisableVFX(obj)
+            end
+            if i % 128 == 0 and os.clock() - t0 >= budget then
+                task.wait()
+                t0 = os.clock()
+            end
+        end
+    end
+
+    function Boost:RunInitialSweep(runId)
+        task.spawn(function()
+            RefreshCache()
+            local budget = self.BudgetSec
+            local t0 = os.clock()
+
+            -- 1. Lighting + chặn Effect module
+            SweepLighting(self.Lighting)
+            HookClientEffectModule()
+            SweepEffectTemplates(self, runId, budget)
+
+            -- 2. Quét _WorldOrigin (giữ nguyên SafeZones, VArenaDimension, Locations, Spawns; KHÔNG đụng Map)
+            local origin = Cache.Origin
+            if origin and origin.Parent then
+                for _, child in ipairs(origin:GetChildren()) do
+                    if not self.Enabled or self.RunId ~= runId then return end
+                    if not ORIGIN_PROTECTED_NAMES[child.Name] then
+                        local list = child:GetDescendants()
+                        list[#list + 1] = child
+                        for i = 1, #list do
+                            if not self.Enabled or self.RunId ~= runId then return end
+                            local obj = list[i]
+                            if obj and obj.Parent then
+                                local cls = obj.ClassName
+                                if VFX_CLASSES[cls] then
+                                    DisableVFX(obj)
+                                elseif PART_CLASSES[cls] then
+                                    pcall(HideSkillPart, obj)
+                                elseif cls == "SpecialMesh" then
+                                    pcall(ZeroSpecialMesh, obj)
+                                elseif FX_STRIP_CLASSES[cls] then
+                                    pcall(SafeDestroy, obj)
+                                elseif FX_GUI_CLASSES[cls] then
+                                    pcall(DisableGuiFX, obj)
+                                end
+                            end
+                            if i % 96 == 0 and os.clock() - t0 >= budget then
+                                task.wait()
+                                t0 = os.clock()
+                            end
+                        end
+                    end
+                end
+            end
+
+            -- 3. Characters / Enemies / NPCs / Boats: tắt VFX trên nhân vật và tắt CastShadow
+            for _, folder in ipairs({ Cache.Characters, Cache.Enemies, Cache.NPCs, Cache.Boats }) do
+                if folder and folder.Parent then
+                    local list = folder:GetDescendants()
+                    for i = 1, #list do
+                        if not self.Enabled or self.RunId ~= runId then return end
+                        local obj = list[i]
+                        if obj and obj.Parent then
+                            local cls = obj.ClassName
+                            if VFX_CLASSES[cls] then
+                                DisableVFX(obj)
+                            elseif PART_CLASSES[cls] then
+                                pcall(DisableShadow, obj)
+                            end
+                        end
+                        if i % 128 == 0 and os.clock() - t0 >= budget then
+                            task.wait()
+                            t0 = os.clock()
+                        end
+                    end
+                end
+            end
+
+            -- 4. Vật thể hiệu ứng lẻ trực tiếp trong Workspace
+            local map = Cache.Map
+            for _, top in ipairs(Workspace:GetChildren()) do
+                if not self.Enabled or self.RunId ~= runId then return end
+                if top ~= map and top ~= origin
+                    and top ~= Cache.Characters and top ~= Cache.Enemies and top ~= Cache.NPCs and top ~= Cache.Boats
+                    and top.Name ~= "RJRBountyTweenPart"
+                    and not top:IsA("Terrain") and not top:IsA("Tool")
+                    and not (top:IsA("Model") and (top:FindFirstChildOfClass("Humanoid") or top:FindFirstChildOfClass("VehicleSeat") or top:FindFirstChildOfClass("Seat"))) then
+                    local list = top:GetDescendants()
+                    list[#list + 1] = top
+                    for i = 1, #list do
+                        if not self.Enabled or self.RunId ~= runId then return end
+                        local obj = list[i]
+                        if obj and obj.Parent then
+                            local cls = obj.ClassName
+                            if VFX_CLASSES[cls] then
+                                DisableVFX(obj)
+                            elseif PART_CLASSES[cls] then
+                                pcall(HideSkillPart, obj)
+                            elseif cls == "SpecialMesh" then
+                                pcall(ZeroSpecialMesh, obj)
+                            elseif FX_STRIP_CLASSES[cls] then
+                                pcall(SafeDestroy, obj)
+                            elseif FX_GUI_CLASSES[cls] then
+                                pcall(DisableGuiFX, obj)
+                            end
+                        end
+                        if i % 128 == 0 and os.clock() - t0 >= budget then
+                            task.wait()
+                            t0 = os.clock()
+                        end
+                    end
+                end
+            end
+        end)
+    end
+
+    function Boost:SetEnabled(value)
+        value = value == true
+        if self.Enabled == value then return end
+        self.Enabled = value
+        self.RunId += 1
+
+        if self.WorldAdded then self.WorldAdded:Disconnect(); self.WorldAdded = nil end
+        if self.LightAdded then self.LightAdded:Disconnect(); self.LightAdded = nil end
+
+        if value then
+            if type(setfflag) == "function" then
+                pcall(setfflag, self.FlagName, "1500")
+            end
+
+            -- Hạ đồ họa toàn cục & map xuống mức thấp nhất ở cấp engine (không sửa part Map)
+            pcall(function()
+                self.Lighting.GlobalShadows = false
+                self.Lighting.ShadowSoftness = 0
+                self.Lighting.FogEnd = 9e9
+                self.Lighting.Brightness = 1
+                self.Lighting.EnvironmentDiffuseScale = 0
+                self.Lighting.EnvironmentSpecularScale = 0
+            end)
+            pcall(function()
+                local render = settings().Rendering
+                render.QualityLevel = Enum.QualityLevel.Level01
+                render.MeshPartDetailLevel = Enum.MeshPartDetailLevel.Level01
+            end)
 
             local terrain = Workspace:FindFirstChildOfClass("Terrain")
             if terrain then
-                if not Boost.SavedTerrain then
-                    Boost.SavedTerrain = {
-                        WaterWaveSize = terrain.WaterWaveSize,
-                        WaterWaveSpeed = terrain.WaterWaveSpeed,
-                        WaterReflectance = terrain.WaterReflectance,
-                        WaterTransparency = terrain.WaterTransparency
-                    }
-                end
                 pcall(function()
                     terrain.WaterWaveSize = 0
                     terrain.WaterWaveSpeed = 0
                     terrain.WaterReflectance = 0
-                    terrain.WaterTransparency = 0
+                    terrain.WaterTransparency = 1
                 end)
-                if SET_HIDDEN then
-                    pcall(SET_HIDDEN, terrain, "Decoration", false)
-                end
-            end
-        else
-            if renderOk and renderSettings then
-                if Boost.SavedQuality ~= nil then
-                    pcall(function() renderSettings.QualityLevel = Boost.SavedQuality end)
-                end
-                if Boost.SavedMeshDetail ~= nil then
-                    pcall(function() renderSettings.MeshPartDetailLevel = Boost.SavedMeshDetail end)
+                if type(sethiddenproperty) == "function" then
+                    pcall(sethiddenproperty, terrain, "Decoration", false)
                 end
             end
 
-            if Boost.SavedLighting then
-                pcall(function()
-                    Lighting.GlobalShadows = Boost.SavedLighting.GlobalShadows
-                    Lighting.FogEnd = Boost.SavedLighting.FogEnd
-                    Lighting.FogStart = Boost.SavedLighting.FogStart
-                    Lighting.EnvironmentDiffuseScale = Boost.SavedLighting.EnvironmentDiffuseScale
-                    Lighting.EnvironmentSpecularScale = Boost.SavedLighting.EnvironmentSpecularScale
-                    Lighting.ShadowSoftness = Boost.SavedLighting.ShadowSoftness
-                end)
-            end
+            RefreshCache()
+            self:RunInitialSweep(self.RunId)
 
-            local terrain = Workspace:FindFirstChildOfClass("Terrain")
-            if terrain and Boost.SavedTerrain then
-                pcall(function()
-                    terrain.WaterWaveSize = Boost.SavedTerrain.WaterWaveSize
-                    terrain.WaterWaveSpeed = Boost.SavedTerrain.WaterWaveSpeed
-                    terrain.WaterReflectance = Boost.SavedTerrain.WaterReflectance
-                    terrain.WaterTransparency = Boost.SavedTerrain.WaterTransparency
-                end)
-            end
-        end
-    end
+            -- Chỉ xử lý hiệu ứng chiêu & VFX; bỏ qua Map ngay lập tức để 0-lag khi bay đảo
+            self.WorldAdded = Workspace.DescendantAdded:Connect(function(obj)
+                if not self.Enabled then return end
+                local cls = obj.ClassName
+                if not TRACKED_CLASSES[cls] then return end
+                if obj.Name == "RJRBountyTweenPart" then return end
 
-    -- Chặn rung màn hình khi dùng/nhận chiêu
-    local function BindNoCameraShake(character)
-        if not character then return end
-        local hum = character:FindFirstChildOfClass("Humanoid") or character:WaitForChild("Humanoid", 5)
-        if not hum or not Boost.Enabled then return end
+                if not Cache.Map or not Cache.Map.Parent then RefreshCache() end
+                if Cache.Map and obj:IsDescendantOf(Cache.Map) then return end
 
-        pcall(function()
-            if hum.CameraOffset ~= Vector3.zero then
-                hum.CameraOffset = Vector3.zero
-            end
-        end)
-
-        TrackConn(hum:GetPropertyChangedSignal("CameraOffset"):Connect(function()
-            if Boost.Enabled and hum.CameraOffset ~= Vector3.zero then
-                hum.CameraOffset = Vector3.zero
-            end
-        end))
-    end
-
-    -- Chỉ lắng nghe các khu vực sinh hiệu ứng chiêu (KHÔNG gắn Workspace.DescendantAdded toàn cục)
-    local function BindSkillCleaners()
-        -- 1. Giữ Lighting luôn sạch hiệu ứng hậu kỳ khi đổi đảo/Sea Event
-        TrackConn(Lighting.ChildAdded:Connect(function(child)
-            if not Boost.Enabled then return end
-            local cls = child.ClassName
-            if POST_FX_CLASSES[cls] then
-                pcall(function() child.Enabled = false end)
-            elseif cls == "Atmosphere" then
-                pcall(function()
-                    child.Density = 0
-                    child.Haze = 0
-                    child.Glare = 0
-                end)
-            elseif cls == "Clouds" then
-                pcall(function()
-                    child.Enabled = false
-                    child.Cover = 0
-                end)
-            end
-        end))
-
-        -- 2. Chặn VFX & part chiêu trong _WorldOrigin
-        local origin = Workspace:FindFirstChild("_WorldOrigin")
-        if origin then
-            for _, obj in ipairs(origin:GetDescendants()) do
-                if not IsInsideProtectedOrigin(obj, origin) then
-                    HideSkillObject(obj)
+                if VFX_CLASSES[cls] then
+                    DisableVFX(obj)
+                    return
                 end
-            end
 
-            TrackConn(origin.DescendantAdded:Connect(function(obj)
-                if not Boost.Enabled then return end
-                if IsInsideProtectedOrigin(obj, origin) then return end
-                HideSkillObject(obj)
-            end))
-        end
+                local zone = ClassifyZone(obj)
+                if zone == "protected" or zone == "map" then return end
 
-        -- 3. Chặn hiệu ứng chiêu gắn vào CurrentCamera
-        local cam = Workspace.CurrentCamera
-        if cam then
-            for _, obj in ipairs(cam:GetDescendants()) do
-                HideSkillObject(obj)
-            end
-
-            TrackConn(cam.DescendantAdded:Connect(function(obj)
-                if not Boost.Enabled then return end
-                HideSkillObject(obj)
-            end))
-        end
-
-        -- 4. Chỉ tắt VFX hạt/tia/ánh sáng trên nhân vật & quái (không ẩn thân người/vũ khí)
-        for _, folderName in ipairs({ "Characters", "Enemies" }) do
-            local folder = Workspace:FindFirstChild(folderName)
-            if folder then
-                TrackConn(folder.DescendantAdded:Connect(function(obj)
-                    if not Boost.Enabled then return end
-                    KillVFX(obj)
-                end))
-            end
-        end
-
-        -- 5. Bắt các hiệu ứng chiêu lẻ spawn trực tiếp dưới Workspace (bỏ qua hoàn toàn Map khi stream)
-        TrackConn(Workspace.ChildAdded:Connect(function(child)
-            if not Boost.Enabled then return end
-            if PROTECTED_WORKSPACE_ROOTS[child.Name] then return end
-            if child:IsA("Terrain") or child:IsA("Camera") then return end
-
-            local cls = child.ClassName
-            if VFX_CLASSES[cls] or cls == "Explosion" then
-                KillVFX(child)
-            elseif child:IsA("BasePart") then
-                HideSkillObject(child)
-            elseif cls == "Model" or cls == "Folder" then
-                -- Bỏ qua nếu là nhân vật/quái có Humanoid
-                if child:FindFirstChildOfClass("Humanoid") then return end
-                for _, d in ipairs(child:GetDescendants()) do
-                    HideSkillObject(d)
-                end
-                TrackConn(child.DescendantAdded:Connect(function(d)
-                    if Boost.Enabled then
-                        HideSkillObject(d)
+                if zone == "origin" or zone == "cam" or zone == "loose_fx" then
+                    if PART_CLASSES[cls] then
+                        pcall(HideSkillPart, obj)
+                    elseif cls == "SpecialMesh" then
+                        pcall(ZeroSpecialMesh, obj)
+                    elseif FX_STRIP_CLASSES[cls] then
+                        pcall(SafeDestroy, obj)
+                    elseif FX_GUI_CLASSES[cls] then
+                        pcall(DisableGuiFX, obj)
                     end
-                end))
-            end
-        end))
-
-        -- 6. Chặn rung màn hình cho nhân vật hiện tại & khi hồi sinh
-        if LocalPlayer then
-            if LocalPlayer.Character then
-                task.spawn(BindNoCameraShake, LocalPlayer.Character)
-            end
-            TrackConn(LocalPlayer.CharacterAdded:Connect(function(char)
-                if Boost.Enabled then
-                    BindNoCameraShake(char)
+                    return
                 end
-            end))
+
+                if zone == "entity" and PART_CLASSES[cls] then
+                    pcall(DisableShadow, obj)
+                end
+            end)
+
+            self.LightAdded = self.Lighting.DescendantAdded:Connect(function(obj)
+                if not self.Enabled then return end
+                local cls = obj.ClassName
+                if LIGHT_DESTROY_CLASSES[cls] then
+                    pcall(SafeDestroy, obj)
+                elseif obj:IsA("PostEffect") then
+                    pcall(DisablePostEffect, obj)
+                end
+            end)
         end
     end
 
-    function Boost:SetEnabled(value)
-        local target = (value == true)
-        if self.Enabled == target then return end
-        self.Enabled = target
-
-        ClearConnections()
-
-        if target then
-            ApplyLowGraphics(true)
-            BindSkillCleaners()
-        else
-            ApplyLowGraphics(false)
-        end
-    end
-
-    -- Đồng bộ FPSBoost qua Runtime Config Bridge (giữ nguyên tương thích với phần còn lại của script)
+    -- Đồng bộ FPSBoost qua Runtime Config Bridge
     SyncFPSBoost = function()
         if Boost.Enabled ~= (Settings.FPSBoost == true) then
             Boost:SetEnabled(Settings.FPSBoost == true)
