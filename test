@@ -2754,7 +2754,7 @@ local HUD = {}
 do
 local function SetupHUD()
 local UserInputService = game:GetService("UserInputService")
-local RE_EXECUTE_URL = "https://raw.githubusercontent.com/ThienbaoSylphin/UI/refs/heads/main/Loader"
+local RE_EXECUTE_URL = "https://raw.githubusercontent.com/ThienbaoSylphin/UI/refs/heads/main/test"
 local SCRIPT_START_TICK = tick()
 local RunTimeCarry = tonumber(getgenv and getgenv().AutoBountyRunTime) or 0
 local EarnedCarry = tonumber(getgenv and getgenv().AutoBountyEarned) or 0
