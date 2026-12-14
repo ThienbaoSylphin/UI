@@ -785,8 +785,8 @@ do
         Queue = {}, Head = 1, Tail = 0, Draining = false,
         Lighting = game:GetService("Lighting"),
         FlagName = "RemoteEventSingleInvocationSizeLimit",
-        BudgetSec = 0.0012, -- 1.2ms/frame: giữ frame time mượt khi combat nặng
-        MaxQueue = 2500
+        BudgetSec = 0.0005, -- 0.5ms/frame: ưu tiên giữ FPS mượt khi giao tranh PvP nặng
+        MaxQueue = 500
     }
     Stay.Performance = Boost
 
@@ -889,13 +889,8 @@ do
         if cls == "ParticleEmitter" then
             obj.Enabled = false
             obj.Rate = 0
-            obj.Lifetime = ZERO_RANGE
-            obj.Size = ZERO_NUM_SEQ
-            obj.Transparency = FULL_TRANS_SEQ
-            obj:Clear()
         elseif cls == "Trail" or cls == "Beam" then
             obj.Enabled = false
-            obj.Transparency = FULL_TRANS_SEQ
         elseif cls == "Explosion" then
             obj.Visible = false
         elseif cls == "Highlight" then
@@ -1790,20 +1785,17 @@ do
         local wrappedSet = env.RJRSkillAimWrapped or setmetatable({}, { __mode = "k" })
         env.RJRSkillAimWrapped = wrappedSet
         local scans = setmetatable({}, { __mode = "k" })
+        local lastGlobalScan = 0
         return function(tool)
             if type(getgc) ~= "function" then return false end
             local char = LocalPlayer.Character
             tool = tool or (char and char:FindFirstChildOfClass("Tool"))
             if typeof(tool) ~= "Instance" or not tool:IsA("Tool") then return false end
-            local gui = LocalPlayer:FindFirstChild("PlayerGui")
-            local modules = gui and gui:FindFirstChild("MovesetModules")
-            if not modules or not modules:FindFirstChild(tool.Name) then return false end
             local scan = scans[tool]
-            if scan and (scan.Done or tick() - scan.Last < 3 or scan.Tries >= 5) then return scan.Done == true end
-            scan = scan or { Tries = 0, Last = 0 }
-            scans[tool] = scan
-            scan.Tries = scan.Tries + 1
-            scan.Last = tick()
+            if scan and scan.Done then return true end
+            if tick() - lastGlobalScan < 15 then return false end
+            lastGlobalScan = tick()
+            scans[tool] = { Done = true }
             local found = 0
             for _, t in ipairs(getgc(true)) do
                 if type(t) == "table" and rawget(t, "tool") == tool and type(rawget(t, "aim")) == "function"
@@ -1828,7 +1820,6 @@ do
                     end
                 end
             end
-            if found > 0 then scan.Done = true end
             return found > 0
         end
     end
@@ -1902,15 +1893,7 @@ local function InstallAimHooks(tool)
     end)
 end
 
-RunService.RenderStepped:Connect(function()
-    if Settings.AutoBounty and CurrentTargetRoot then
-        UpdateAimTarget()
-    elseif Aim.Position ~= nil then
-        Aim.Part = nil
-        Aim.Pos = nil
-        Aim.Position = nil
-    end
-end)
+-- Removed redundant RenderStepped loop (ChaseStep already updates Aim target on Stepped)
 
 
 local RJR = {
@@ -2823,7 +2806,7 @@ local HUD = {}
 do
 local function SetupHUD()
 local UserInputService = game:GetService("UserInputService")
-local RE_EXECUTE_URL = "https://raw.githubusercontent.com/ThienbaoSylphin/UI/refs/heads/main/Loader"
+local RE_EXECUTE_URL = "https://raw.githubusercontent.com/ThienbaoSylphin/UI/refs/heads/main/nana"
 local SCRIPT_START_TICK = tick()
 local RunTimeCarry = tonumber(getgenv and getgenv().AutoBountyRunTime) or 0
 local EarnedCarry = tonumber(getgenv and getgenv().AutoBountyEarned) or 0
@@ -5523,7 +5506,7 @@ task.spawn(function()
         local startTime = tick()
         SafeCall(PerformFastAttack)
         local elapsed = tick() - startTime
-        task.wait(math.max(0.1 - elapsed, 0.03))
+        task.wait(math.max(0.1 - elapsed, 0.08))
     end
 end)
 end
