@@ -4176,8 +4176,57 @@ SetupHUD()
 end
 
 local ServerHopCache = { List = nil, Fetching = false }
-local HopPhase = "idle"
-local HopPrepStartY = nil
+
+local function FetchServerList(timeout)
+    local browser = ReplicatedStorage:FindFirstChild("__ServerBrowser")
+    if not browser then return nil end
+    local servers, pending = {}, 0
+    for page = 1, 100 do
+        pending = pending + 1
+        task.delay(page * 0.02, function()
+            local ok, result = pcall(function() return browser:InvokeServer(page) end)
+            if not ok then
+                local tries = 0
+                repeat
+                    task.wait(0.5)
+                    tries = tries + 1
+                    ok, result = pcall(function() return browser:InvokeServer(page) end)
+                until ok or tries >= 2
+            end
+            if ok and type(result) == "table" then
+                for job, info in pairs(result) do
+                    if type(info) == "table" then
+                        servers[job] = {
+                            Region = tostring(info.Region or "Unknown"),
+                            Count = tonumber(info.Count) or 0,
+                            Bounty = tonumber(info.Bounty) or 0
+                        }
+                    end
+                end
+            end
+            pending = pending - 1
+        end)
+    end
+    local deadline = tick() + (timeout or 20)
+    while pending > 0 and tick() < deadline do task.wait(0.1) end
+    return servers
+end
+
+local function GetServerList()
+    if ServerHopCache.List then return ServerHopCache.List end
+    if ServerHopCache.Fetching then
+        local deadline = tick() + 25
+        while ServerHopCache.Fetching and tick() < deadline do task.wait(0.1) end
+        return ServerHopCache.List
+    end
+    ServerHopCache.Fetching = true
+    local ok, servers = pcall(FetchServerList, 20)
+    ServerHopCache.Fetching = false
+    if ok and type(servers) == "table" and next(servers) then
+        ServerHopCache.List = servers
+    end
+    return ServerHopCache.List
+end
 
 local function MatchRegion(info)
     if not info then return false end
@@ -4196,96 +4245,14 @@ local function MatchServer(info)
 end
 
 local function MatchServerRelaxed(info)
-    if not info then return false end
-    local count = tonumber(info.Count) or 0
-    if count <= 0 or count >= 12 then return false end
     return MatchRegion(info)
-end
-
-local function MatchServerAnyRegion(info)
-    if not info then return false end
-    local count = tonumber(info.Count) or 0
-    return count >= 1 and count < 12
-end
-
-local function FetchServerList(timeout)
-    local browser = ReplicatedStorage:FindFirstChild("__ServerBrowser")
-    if not browser then return nil end
-
-    local servers = {}
-    local matchedCount = 0
-    local deadline = tick() + (timeout or 20)
-    local maxPages = 60
-    local batchSize = 4
-
-    -- Quét theo từng đợt 4 trang chống nghẽn mạng mobile, chỉ dừng sớm khi gom đủ server KHỚP BỘ LỌC
-    for startPage = 1, maxPages, batchSize do
-        if tick() >= deadline or matchedCount >= 6 then break end
-        if HopPhase == "idle" then break end
-
-        local pending = 0
-        local endPage = math.min(startPage + batchSize - 1, maxPages)
-
-        for page = startPage, endPage do
-            pending += 1
-            task.spawn(function()
-                local ok, result = pcall(function() return browser:InvokeServer(page) end)
-                if (not ok or type(result) ~= "table" or next(result) == nil) and tick() < deadline then
-                    task.wait(0.3)
-                    ok, result = pcall(function() return browser:InvokeServer(page) end)
-                end
-
-                if ok and type(result) == "table" then
-                    for job, info in pairs(result) do
-                        if type(info) == "table" and tostring(job) ~= game.JobId and not servers[job] then
-                            local entry = {
-                                Region = tostring(info.Region or "Unknown"),
-                                Count = tonumber(info.Count) or 0,
-                                Bounty = tonumber(info.Bounty) or 0
-                            }
-                            servers[job] = entry
-                            if MatchServer(entry) then
-                                matchedCount += 1
-                            end
-                        end
-                    end
-                end
-                pending -= 1
-            end)
-        end
-
-        while pending > 0 and tick() < deadline do
-            task.wait(0.08)
-        end
-        task.wait(0.06)
-    end
-
-    return servers
-end
-
-local function GetServerList()
-    if ServerHopCache.List and next(ServerHopCache.List) then
-        return ServerHopCache.List
-    end
-    if ServerHopCache.Fetching then
-        local deadline = tick() + 25
-        while ServerHopCache.Fetching and tick() < deadline do task.wait(0.1) end
-        return ServerHopCache.List
-    end
-    ServerHopCache.Fetching = true
-    local ok, servers = pcall(FetchServerList, 20)
-    ServerHopCache.Fetching = false
-    if ok and type(servers) == "table" and next(servers) then
-        ServerHopCache.List = servers
-    end
-    return ServerHopCache.List
 end
 
 local function CollectMatches(servers, predicate)
     local matches = {}
     if type(servers) ~= "table" then return matches end
     for job, info in pairs(servers) do
-        if tostring(job) ~= game.JobId and predicate(info) then
+        if job ~= game.JobId and predicate(info) then
             table.insert(matches, { Job = job, Region = info.Region, Count = info.Count, Bounty = info.Bounty })
         end
     end
@@ -4301,12 +4268,11 @@ local function PickServer(servers)
     if #relaxed > 0 then
         return relaxed[math.random(1, #relaxed)], true
     end
-    local fallback = CollectMatches(servers, MatchServerAnyRegion)
-    if #fallback > 0 then
-        return fallback[math.random(1, #fallback)], true
-    end
     return nil, false
 end
+
+local HopPhase = "idle"
+local HopPrepStartY = nil
 
 function HopActive()
     return HopPhase ~= "idle"
@@ -4384,9 +4350,6 @@ local function BeginHopMatch()
                 return
             end
             HUD.QueueAutoReExecute()
-            if ServerHopCache.List then
-                ServerHopCache.List[target.Job] = nil
-            end
             pcall(function() browser:InvokeServer("teleport", target.Job) end)
         end
         task.wait(5)
