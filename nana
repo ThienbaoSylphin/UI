@@ -623,16 +623,16 @@ do
 
         local visualAccumulator = 0
         RunService.RenderStepped:Connect(function(dt)
-            if Settings.ESP_AimLine == false or not Settings.AutoBounty then
+            if not Settings.ESP or Settings.ESP_AimLine == false or not Settings.AutoBounty then
                 HideAimVisual()
                 visualAccumulator = 0
                 return
             end
 
-            -- Visual-only line/dot does not need a full update on every rendered frame.
+            -- Mobile: giới hạn 15Hz cho đường aim để tiết kiệm GPU
             visualAccumulator += dt
-            if visualAccumulator < (1 / 30) then return end
-            visualAccumulator %= (1 / 30)
+            if visualAccumulator < (1 / 15) then return end
+            visualAccumulator %= (1 / 15)
 
             local target = CurrentTarget
             local targetRoot = CurrentTargetRoot
@@ -776,8 +776,7 @@ local Stay = {
     end
 }
 
--- Ultra FPS Boost (Fast Path): quét phân vùng theo ClassName, không tạo closure/table rác, tự ngủ khi rảnh.
--- Ultra-FPS profile: chunked world sweep, event-driven camera stabilization, zero-idle overhead; combat/skill timing preserved.
+-- Ultra FPS Boost + Skill VFX Killer (Mobile): chặn VFX từ gốc, xử lý đồng bộ 0-delay, giữ nguyên FXDodge/SafeZones/VArena/AutoKen.
 do
     local Boost = {
         Enabled = false,
@@ -785,12 +784,13 @@ do
         Queue = {}, Head = 1, Tail = 0, Draining = false,
         Lighting = game:GetService("Lighting"),
         FlagName = "RemoteEventSingleInvocationSizeLimit",
-        BudgetSec = 0.0005, -- 0.5ms/frame: ưu tiên giữ FPS mượt khi giao tranh PvP nặng
-        MaxQueue = 500
+        BudgetSec = 0.0003,
+        MaxQueue = 300,
+        EffectHooked = false
     }
     Stay.Performance = Boost
 
-    -- Tắt rung camera theo sự kiện (0% CPU mỗi frame thay vì Heartbeat)
+    -- Tắt rung camera theo sự kiện (0% CPU mỗi frame)
     do
         local ok, shaker = pcall(function()
             return require(ReplicatedStorage:WaitForChild("Util"):WaitForChild("CameraShaker"))
@@ -826,9 +826,40 @@ do
         LocalPlayer.CharacterAdded:Connect(BindCameraOffset)
     end
 
+    -- Chặn an toàn client Effect module của Blox Fruits (không ảnh hưởng RemoteEvent của FXDodge)
+    local NOOP = function() end
+    local DUMMY_FX = {}
+    setmetatable(DUMMY_FX, {
+        __index = function() return NOOP end,
+        __call = NOOP
+    })
+
+    local function HookClientEffectModule()
+        if Boost.EffectHooked then return end
+        Boost.EffectHooked = true
+        task.spawn(function()
+            local effMod = ReplicatedStorage:FindFirstChild("Effect")
+            if effMod and effMod:IsA("ModuleScript") then
+                local ok, mod = pcall(require, effMod)
+                if ok and type(mod) == "table" then
+                    for _, fnName in ipairs({ "new", "Play", "Create", "Run", "Start" }) do
+                        local orig = mod[fnName]
+                        if type(orig) == "function" then
+                            mod[fnName] = function(...)
+                                if Boost.Enabled then return DUMMY_FX end
+                                return orig(...)
+                            end
+                        end
+                    end
+                end
+            end
+        end)
+    end
+
     local ZERO_NUM_SEQ = NumberSequence.new(0)
     local FULL_TRANS_SEQ = NumberSequence.new(1)
     local ZERO_RANGE = NumberRange.new(0)
+    local ZERO_VEC = Vector3.zero
     local SMOOTH_PLASTIC = Enum.Material.SmoothPlastic
 
     local VFX_CLASSES = {
@@ -851,13 +882,28 @@ do
         PointLight = true, SpotLight = true, SurfaceLight = true, Highlight = true
     }
 
-    local ORIGIN_DESTROY_CLASSES = {
+    local FX_STRIP_CLASSES = {
         Decal = true, Texture = true, SurfaceAppearance = true
+    }
+
+    local FX_GUI_CLASSES = {
+        BillboardGui = true, SurfaceGui = true
     }
 
     local LIGHT_DESTROY_CLASSES = {
         Atmosphere = true, Clouds = true, Sky = true
     }
+
+    local ORIGIN_PROTECTED_NAMES = {
+        SafeZones = true,
+        VArenaDimension = true,
+        Locations = true,
+        EnemySpawns = true,
+        PlayerSpawns = true
+    }
+
+    local LOCKED_PARTS = setmetatable({}, { __mode = "k" })
+    local LOCKED_POST = setmetatable({}, { __mode = "k" })
 
     local function SafeDestroy(obj)
         obj:Destroy()
@@ -870,10 +916,30 @@ do
         if obj.Material ~= SMOOTH_PLASTIC then obj.Material = SMOOTH_PLASTIC end
     end
 
-    local function HideOriginPart(obj)
+    -- Ẩn cứng Part hiệu ứng chiêu + khóa Transparency chống TweenService bật lại
+    local function HideSkillPart(obj)
         if obj.CastShadow then obj.CastShadow = false end
+        if obj.Reflectance ~= 0 then obj.Reflectance = 0 end
         if obj.LocalTransparencyModifier < 1 then obj.LocalTransparencyModifier = 1 end
         if obj.Transparency < 1 then obj.Transparency = 1 end
+        if not LOCKED_PARTS[obj] then
+            LOCKED_PARTS[obj] = true
+            obj:GetPropertyChangedSignal("Transparency"):Connect(function()
+                if Boost.Enabled and obj.Parent and obj.Transparency < 1 then
+                    obj.Transparency = 1
+                    obj.LocalTransparencyModifier = 1
+                end
+            end)
+        end
+    end
+
+    local function ZeroSpecialMesh(obj)
+        obj.Scale = ZERO_VEC
+    end
+
+    local function DisableGuiFX(obj)
+        if obj.Name == "AxiomTag" then return end
+        if obj.Enabled then obj.Enabled = false end
     end
 
     local function DisableShadow(obj)
@@ -881,22 +947,51 @@ do
     end
 
     local function DisablePostEffect(obj)
+        -- Giữ lại Lighting.Blur làm fallback cho AutoKen
+        if obj.ClassName == "BlurEffect" and obj.Name == "Blur" then return end
         if obj.Enabled then obj.Enabled = false end
+        if not LOCKED_POST[obj] then
+            LOCKED_POST[obj] = true
+            obj:GetPropertyChangedSignal("Enabled"):Connect(function()
+                if Boost.Enabled and obj.Parent and obj.Enabled then
+                    obj.Enabled = false
+                end
+            end)
+        end
     end
 
+    -- Diệt triệt để ParticleEmitter (kể cả khi game gọi :Emit), Beam, Trail, Light, Explosion
     local function DisableVFXInner(obj)
         local cls = obj.ClassName
         if cls == "ParticleEmitter" then
             obj.Enabled = false
             obj.Rate = 0
-        elseif cls == "Trail" or cls == "Beam" then
+            obj.Transparency = FULL_TRANS_SEQ
+            obj.Size = ZERO_NUM_SEQ
+            obj.Lifetime = ZERO_RANGE
+            obj.LightEmission = 0
+            obj:Clear()
+        elseif cls == "Trail" then
             obj.Enabled = false
+            obj.Transparency = FULL_TRANS_SEQ
+            obj.Lifetime = 0
+            obj.LightEmission = 0
+        elseif cls == "Beam" then
+            obj.Enabled = false
+            obj.Transparency = FULL_TRANS_SEQ
+            obj.Width0 = 0
+            obj.Width1 = 0
+            obj.LightEmission = 0
         elseif cls == "Explosion" then
             obj.Visible = false
         elseif cls == "Highlight" then
             if obj.Name ~= "ESP_Highlight" then
                 obj.Enabled = false
             end
+        elseif cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" then
+            obj.Enabled = false
+            obj.Brightness = 0
+            obj.Range = 0
         else
             obj.Enabled = false
         end
@@ -917,30 +1012,59 @@ do
         Cache.Characters = Workspace:FindFirstChild("Characters")
         Cache.Enemies = Workspace:FindFirstChild("Enemies")
         Cache.NPCs = Workspace:FindFirstChild("NPCs")
+        Cache.Boats = Workspace:FindFirstChild("Boats")
         Cache.Cam = Workspace.CurrentCamera
     end
 
-    -- Phân loại bằng 1 vòng leo Parent duy nhất thay vì gọi IsDescendantOf nhiều lần
+    -- Phân loại bằng 1 vòng leo Parent duy nhất (nhận diện thêm chiêu spawn trực tiếp dưới Workspace)
     local function ClassifyZone(obj)
         local map = Cache.Map
         local origin = Cache.Origin
         local safeZones = Cache.SafeZones
         local vArena = Cache.VArena
+        local chars = Cache.Characters
+        local enemies = Cache.Enemies
+        local npcs = Cache.NPCs
+        local boats = Cache.Boats
         local cam = Cache.Cam or Workspace.CurrentCamera
+
+        local top = obj
         local p = obj.Parent
         while p and p ~= Workspace do
             if p == map then return "map" end
             if p == safeZones or p == vArena then return "protected" end
-            if p == origin then return "origin" end
+            if p == origin then
+                if ORIGIN_PROTECTED_NAMES[top.Name] then return "protected" end
+                return "origin"
+            end
+            if p == chars or p == enemies or p == npcs or p == boats then return "entity" end
             if p == cam then return "cam" end
+            top = p
             p = p.Parent
         end
-        return "other"
+
+        if top == map then return "map" end
+        if top == origin then return "protected" end
+        if top == chars or top == enemies or top == npcs or top == boats then return "entity" end
+        if top == cam then return "cam" end
+        if top.Name == "RJRBountyTweenPart" or top:IsA("Terrain") or top:IsA("Tool") then
+            return "protected"
+        end
+        if top:IsA("Model") and (top:FindFirstChildOfClass("Humanoid") or top:FindFirstChildOfClass("VehicleSeat") or top:FindFirstChildOfClass("Seat")) then
+            return "entity"
+        end
+        return "loose_fx"
     end
 
     local function ProcessDynamicObj(obj)
         if not obj or not obj.Parent then return end
         local cls = obj.ClassName
+
+        if VFX_CLASSES[cls] then
+            DisableVFX(obj)
+            return
+        end
+
         local zone = ClassifyZone(obj)
         if zone == "protected" then return end
 
@@ -954,23 +1078,21 @@ do
             return
         end
 
-        if VFX_CLASSES[cls] then
-            DisableVFX(obj)
-            return
-        end
-
-        if zone == "origin" then
+        if zone == "origin" or zone == "cam" or zone == "loose_fx" then
             if PART_CLASSES[cls] then
-                pcall(HideOriginPart, obj)
-            elseif ORIGIN_DESTROY_CLASSES[cls] then
+                pcall(HideSkillPart, obj)
+            elseif cls == "SpecialMesh" then
+                pcall(ZeroSpecialMesh, obj)
+            elseif FX_STRIP_CLASSES[cls] then
                 pcall(SafeDestroy, obj)
+            elseif FX_GUI_CLASSES[cls] then
+                pcall(DisableGuiFX, obj)
             end
             return
         end
 
-        if zone == "cam" and PART_CLASSES[cls] then
-            pcall(HideOriginPart, obj)
-        elseif PART_CLASSES[cls] then
+        -- zone == "entity" (Characters / Enemies / NPCs / Boats): giữ nguyên thân nhân vật, chỉ tắt bóng
+        if PART_CLASSES[cls] then
             pcall(DisableShadow, obj)
         end
     end
@@ -993,7 +1115,7 @@ do
                     ProcessDynamicObj(item)
                 end
                 ops += 1
-                if ops >= 48 then
+                if ops >= 24 then
                     ops = 0
                     if os.clock() - t0 >= self.BudgetSec then
                         task.wait()
@@ -1012,8 +1134,31 @@ do
             if LIGHT_DESTROY_CLASSES[cls] then
                 pcall(SafeDestroy, obj)
             elseif obj:IsA("PostEffect") then
-                -- Chỉ tắt để giữ Lighting.Blur cho AutoKen
                 pcall(DisablePostEffect, obj)
+            end
+        end
+    end
+
+    -- Triệt tiêu template VFX sẵn trong ReplicatedStorage (chỉ disable, không Destroy để tránh lỗi game)
+    local function SweepReplicatedVFX(self, runId, budget)
+        local targets = { "Effect", "FX", "VFX", "Assets", "Modules" }
+        local t0 = os.clock()
+        for _, name in ipairs(targets) do
+            if not self.Enabled or self.RunId ~= runId then return end
+            local root = ReplicatedStorage:FindFirstChild(name)
+            if root then
+                local list = root:GetDescendants()
+                for i = 1, #list do
+                    if not self.Enabled or self.RunId ~= runId then return end
+                    local obj = list[i]
+                    if obj and obj.Parent and VFX_CLASSES[obj.ClassName] then
+                        DisableVFX(obj)
+                    end
+                    if i % 128 == 0 and os.clock() - t0 >= budget then
+                        task.wait()
+                        t0 = os.clock()
+                    end
+                end
             end
         end
     end
@@ -1024,10 +1169,12 @@ do
             local budget = self.BudgetSec
             local t0 = os.clock()
 
-            -- 1. Lighting trước
+            -- 1. Lighting + chặn Effect module + quét template VFX trong ReplicatedStorage
             SweepLighting(self.Lighting)
+            HookClientEffectModule()
+            SweepReplicatedVFX(self, runId, budget)
 
-            -- 2. Quét Map theo từng nhánh con (tránh tạo 1 mảng hàng trăm nghìn object gây khựng)
+            -- 2. Quét Map theo từng nhánh con
             local map = Cache.Map
             if map and map.Parent then
                 for _, chunk in ipairs(map:GetChildren()) do
@@ -1059,13 +1206,12 @@ do
                 end
             end
 
-            -- 3. Quét _WorldOrigin (giữ nguyên SafeZones & VArenaDimension)
+            -- 3. Quét _WorldOrigin (giữ nguyên SafeZones, VArenaDimension, Locations, Spawns)
             local origin = Cache.Origin
             if origin and origin.Parent then
-                local safeZones, vArena = Cache.SafeZones, Cache.VArena
                 for _, child in ipairs(origin:GetChildren()) do
                     if not self.Enabled or self.RunId ~= runId then return end
-                    if child ~= safeZones and child ~= vArena then
+                    if not ORIGIN_PROTECTED_NAMES[child.Name] then
                         local list = child:GetDescendants()
                         list[#list + 1] = child
                         for i = 1, #list do
@@ -1073,12 +1219,16 @@ do
                             local obj = list[i]
                             if obj and obj.Parent then
                                 local cls = obj.ClassName
-                                if PART_CLASSES[cls] then
-                                    pcall(HideOriginPart, obj)
-                                elseif ORIGIN_DESTROY_CLASSES[cls] then
-                                    pcall(SafeDestroy, obj)
-                                elseif VFX_CLASSES[cls] then
+                                if VFX_CLASSES[cls] then
                                     DisableVFX(obj)
+                                elseif PART_CLASSES[cls] then
+                                    pcall(HideSkillPart, obj)
+                                elseif cls == "SpecialMesh" then
+                                    pcall(ZeroSpecialMesh, obj)
+                                elseif FX_STRIP_CLASSES[cls] then
+                                    pcall(SafeDestroy, obj)
+                                elseif FX_GUI_CLASSES[cls] then
+                                    pcall(DisableGuiFX, obj)
                                 end
                             end
                             if i % 96 == 0 and os.clock() - t0 >= budget then
@@ -1090,8 +1240,8 @@ do
                 end
             end
 
-            -- 4. Characters / Enemies / NPCs: tắt VFX và tắt CastShadow
-            for _, folder in ipairs({ Cache.Characters, Cache.Enemies, Cache.NPCs }) do
+            -- 4. Characters / Enemies / NPCs / Boats: tắt VFX và tắt CastShadow
+            for _, folder in ipairs({ Cache.Characters, Cache.Enemies, Cache.NPCs, Cache.Boats }) do
                 if folder and folder.Parent then
                     local list = folder:GetDescendants()
                     for i = 1, #list do
@@ -1113,14 +1263,14 @@ do
                 end
             end
 
-            -- 5. Các vật thể lẻ khác trực tiếp trong Workspace
+            -- 5. Vật thể hiệu ứng lẻ trực tiếp trong Workspace & CurrentCamera
             for _, top in ipairs(Workspace:GetChildren()) do
                 if not self.Enabled or self.RunId ~= runId then return end
                 if top ~= map and top ~= origin
-                    and top ~= Cache.Characters and top ~= Cache.Enemies and top ~= Cache.NPCs
+                    and top ~= Cache.Characters and top ~= Cache.Enemies and top ~= Cache.NPCs and top ~= Cache.Boats
                     and top.Name ~= "RJRBountyTweenPart"
-                    and not top:IsA("Terrain") and not top:IsA("Camera")
-                    and not (top:IsA("Model") and top:FindFirstChildOfClass("Humanoid")) then
+                    and not top:IsA("Terrain") and not top:IsA("Tool")
+                    and not (top:IsA("Model") and (top:FindFirstChildOfClass("Humanoid") or top:FindFirstChildOfClass("VehicleSeat") or top:FindFirstChildOfClass("Seat"))) then
                     local list = top:GetDescendants()
                     list[#list + 1] = top
                     for i = 1, #list do
@@ -1131,7 +1281,13 @@ do
                             if VFX_CLASSES[cls] then
                                 DisableVFX(obj)
                             elseif PART_CLASSES[cls] then
-                                pcall(DisableShadow, obj)
+                                pcall(HideSkillPart, obj)
+                            elseif cls == "SpecialMesh" then
+                                pcall(ZeroSpecialMesh, obj)
+                            elseif FX_STRIP_CLASSES[cls] then
+                                pcall(SafeDestroy, obj)
+                            elseif FX_GUI_CLASSES[cls] then
+                                pcall(DisableGuiFX, obj)
                             end
                         end
                         if i % 128 == 0 and os.clock() - t0 >= budget then
@@ -1192,13 +1348,36 @@ do
             RefreshCache()
             self:RunInitialSweep(self.RunId)
 
+            -- VFX & chiêu xử lý NGAY LẬP TỨC (0 delay, không bị drop); chỉ Map mới đẩy vào queue
             self.WorldAdded = Workspace.DescendantAdded:Connect(function(obj)
                 if not self.Enabled then return end
                 local cls = obj.ClassName
-                if not (PART_CLASSES[cls] or MAP_DESTROY_CLASSES[cls]) then return end
+
+                if VFX_CLASSES[cls] then
+                    DisableVFX(obj)
+                    return
+                end
+
+                if not (PART_CLASSES[cls] or MAP_DESTROY_CLASSES[cls] or FX_GUI_CLASSES[cls]) then return end
                 if obj.Name == "RJRBountyTweenPart" then return end
-                if cls == "Highlight" and obj.Name == "ESP_Highlight" then return end
                 if not Cache.Map or not Cache.Map.Parent then RefreshCache() end
+
+                local zone = ClassifyZone(obj)
+                if zone == "protected" then return end
+
+                if zone == "origin" or zone == "cam" or zone == "loose_fx" then
+                    if PART_CLASSES[cls] then
+                        pcall(HideSkillPart, obj)
+                    elseif cls == "SpecialMesh" then
+                        pcall(ZeroSpecialMesh, obj)
+                    elseif FX_STRIP_CLASSES[cls] then
+                        pcall(SafeDestroy, obj)
+                    elseif FX_GUI_CLASSES[cls] then
+                        pcall(DisableGuiFX, obj)
+                    end
+                    return
+                end
+
                 self:Enqueue(obj)
             end)
 
@@ -2300,21 +2479,25 @@ do
         local lookup = BuildDodgeLookup()
         if not lookup then return false, nil end
 
-        local args = table.pack(...)
+        local n = select("#", ...)
+        if n == 0 then return false, nil end
+
         local matched = false
         local originPos = nil
+        local arg1 = select(1, ...)
+        local arg2 = n >= 2 and select(2, ...) or nil
 
-        -- Kiểm tra dạng ("Module", "Skill", ...) hoặc ("Module.Skill", ...)
-        if type(args[1]) == "string" then
-            local a1 = args[1]:lower()
+        -- Kiểm tra dạng ("Module", "Skill", ...) hoặc ("Module.Skill", ...) không cấp phát bảng rác
+        if type(arg1) == "string" then
+            local a1 = arg1:lower()
             if lookup[a1] then matched = true end
-            if not matched and type(args[2]) == "string" then
-                if lookup[a1 .. "." .. args[2]:lower()] then matched = true end
+            if not matched and type(arg2) == "string" then
+                if lookup[a1 .. "." .. arg2:lower()] then matched = true end
             end
         end
 
-        for i = 1, args.n do
-            local v = args[i]
+        for i = 1, n do
+            local v = select(i, ...)
             if IsSelfCaster(v) then return false, nil end
             if not originPos then originPos = ExtractPosition(v) end
 
@@ -2806,7 +2989,7 @@ local HUD = {}
 do
 local function SetupHUD()
 local UserInputService = game:GetService("UserInputService")
-local RE_EXECUTE_URL = "https://raw.githubusercontent.com/ThienbaoSylphin/UI/refs/heads/main/nana"
+local RE_EXECUTE_URL = "https://raw.githubusercontent.com/ThienbaoSylphin/UI/refs/heads/main/Loader"
 local SCRIPT_START_TICK = tick()
 local RunTimeCarry = tonumber(getgenv and getgenv().AutoBountyRunTime) or 0
 local EarnedCarry = tonumber(getgenv and getgenv().AutoBountyEarned) or 0
@@ -3111,27 +3294,55 @@ local function CreateInfoPanel()
     shadow.Parent = panel
     addCorner(shadow, UDim.new(0, 28))
 
-    -- Hiệu ứng mở bảng mượt khi vừa load
-    TweenService:Create(panelScale, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-        Scale = 1
-    }):Play()
+    local isMobileUI = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+    local function GetPanelTargetScale()
+        local cam = Workspace.CurrentCamera
+        if not cam then return isMobileUI and 0.72 or 1 end
+        local vp = cam.ViewportSize
+        if vp.X <= 0 or vp.Y <= 0 then return isMobileUI and 0.72 or 1 end
+        return math.clamp(math.min((vp.X - 24) / 484, (vp.Y - 78) / 404), 0.52, 1)
+    end
 
-    local panelOpen = true
+    local panelOpen = not isMobileUI
     local panelAnimToken = 0
+
+    if isMobileUI then
+        panel.Visible = false
+        panelScale.Scale = GetPanelTargetScale()
+    else
+        local targetS = GetPanelTargetScale()
+        panelScale.Scale = targetS * 0.92
+        TweenService:Create(panelScale, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+            Scale = targetS
+        }):Play()
+    end
+
+    local function BindViewportScale()
+        local cam = Workspace.CurrentCamera
+        if not cam then return end
+        trackConn(cam:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+            if panelOpen then
+                panelScale.Scale = GetPanelTargetScale()
+            end
+        end))
+    end
+    BindViewportScale()
+
     local function SetPanelVisible(state)
         if panelOpen == state then return end
         panelOpen = state
         panelAnimToken += 1
         local token = panelAnimToken
+        local targetS = GetPanelTargetScale()
         if state then
             panel.Visible = true
-            panelScale.Scale = 0.92
-            TweenService:Create(panelScale, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-                Scale = 1
+            panelScale.Scale = targetS * 0.92
+            TweenService:Create(panelScale, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+                Scale = targetS
             }):Play()
         else
-            local tween = TweenService:Create(panelScale, TweenInfo.new(0.16, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {
-                Scale = 0.92
+            local tween = TweenService:Create(panelScale, TweenInfo.new(0.14, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {
+                Scale = targetS * 0.92
             })
             tween:Play()
             tween.Completed:Connect(function()
@@ -3853,7 +4064,7 @@ end
 
 task.spawn(function()
     while true do
-        task.wait(0.75)
+        task.wait(1.5)
         local ok = pcall(function()
             if not InfoLabels then
                 InfoPanel, InfoLabels, EarnedLabel, UpdateTargetRows, UpdateChart, PopEarnedEffect = CreateInfoPanel()
@@ -3966,57 +4177,6 @@ end
 
 local ServerHopCache = { List = nil, Fetching = false }
 
-local function FetchServerList(timeout)
-    local browser = ReplicatedStorage:FindFirstChild("__ServerBrowser")
-    if not browser then return nil end
-    local servers, pending = {}, 0
-    for page = 1, 100 do
-        pending = pending + 1
-        task.delay(page * 0.02, function()
-            local ok, result = pcall(function() return browser:InvokeServer(page) end)
-            if not ok then
-                local tries = 0
-                repeat
-                    task.wait(0.5)
-                    tries = tries + 1
-                    ok, result = pcall(function() return browser:InvokeServer(page) end)
-                until ok or tries >= 2
-            end
-            if ok and type(result) == "table" then
-                for job, info in pairs(result) do
-                    if type(info) == "table" then
-                        servers[job] = {
-                            Region = tostring(info.Region or "Unknown"),
-                            Count = tonumber(info.Count) or 0,
-                            Bounty = tonumber(info.Bounty) or 0
-                        }
-                    end
-                end
-            end
-            pending = pending - 1
-        end)
-    end
-    local deadline = tick() + (timeout or 20)
-    while pending > 0 and tick() < deadline do task.wait(0.1) end
-    return servers
-end
-
-local function GetServerList()
-    if ServerHopCache.List then return ServerHopCache.List end
-    if ServerHopCache.Fetching then
-        local deadline = tick() + 25
-        while ServerHopCache.Fetching and tick() < deadline do task.wait(0.1) end
-        return ServerHopCache.List
-    end
-    ServerHopCache.Fetching = true
-    local ok, servers = pcall(FetchServerList, 20)
-    ServerHopCache.Fetching = false
-    if ok and type(servers) == "table" and next(servers) then
-        ServerHopCache.List = servers
-    end
-    return ServerHopCache.List
-end
-
 local function MatchRegion(info)
     if not info then return false end
     local want = tostring(Settings.ServerRegion or "")
@@ -4034,14 +4194,96 @@ local function MatchServer(info)
 end
 
 local function MatchServerRelaxed(info)
+    if not info then return false end
+    local count = tonumber(info.Count) or 0
+    if count <= 0 or count >= 12 then return false end
     return MatchRegion(info)
+end
+
+local function MatchServerAnyRegion(info)
+    if not info then return false end
+    local count = tonumber(info.Count) or 0
+    return count >= 1 and count < 12
+end
+
+local function FetchServerList(timeout)
+    local browser = ReplicatedStorage:FindFirstChild("__ServerBrowser")
+    if not browser then return nil end
+
+    local servers = {}
+    local matchedCount = 0
+    local deadline = tick() + (timeout or 20)
+    local maxPages = 60
+    local batchSize = 4
+
+    -- Quét theo từng đợt 4 trang chống nghẽn mạng mobile, chỉ dừng sớm khi gom đủ server KHỚP BỘ LỌC
+    for startPage = 1, maxPages, batchSize do
+        if tick() >= deadline or matchedCount >= 6 then break end
+        if HopPhase == "idle" then break end
+
+        local pending = 0
+        local endPage = math.min(startPage + batchSize - 1, maxPages)
+
+        for page = startPage, endPage do
+            pending += 1
+            task.spawn(function()
+                local ok, result = pcall(function() return browser:InvokeServer(page) end)
+                if (not ok or type(result) ~= "table" or next(result) == nil) and tick() < deadline then
+                    task.wait(0.3)
+                    ok, result = pcall(function() return browser:InvokeServer(page) end)
+                end
+
+                if ok and type(result) == "table" then
+                    for job, info in pairs(result) do
+                        if type(info) == "table" and tostring(job) ~= game.JobId and not servers[job] then
+                            local entry = {
+                                Region = tostring(info.Region or "Unknown"),
+                                Count = tonumber(info.Count) or 0,
+                                Bounty = tonumber(info.Bounty) or 0
+                            }
+                            servers[job] = entry
+                            if MatchServer(entry) then
+                                matchedCount += 1
+                            end
+                        end
+                    end
+                end
+                pending -= 1
+            end)
+        end
+
+        while pending > 0 and tick() < deadline do
+            task.wait(0.08)
+        end
+        task.wait(0.06)
+    end
+
+    return servers
+end
+
+local function GetServerList()
+    if ServerHopCache.List and next(ServerHopCache.List) then
+        return ServerHopCache.List
+    end
+    if ServerHopCache.Fetching then
+        local deadline = tick() + 25
+        while ServerHopCache.Fetching and tick() < deadline do task.wait(0.1) end
+        return ServerHopCache.List
+    end
+    ServerHopCache.Fetching = true
+    local ok, servers = pcall(FetchServerList, 20)
+    ServerHopCache.Fetching = false
+    if ok and type(servers) == "table" and next(servers) then
+        ServerHopCache.List = servers
+    end
+    return ServerHopCache.List
 end
 
 local function CollectMatches(servers, predicate)
     local matches = {}
     if type(servers) ~= "table" then return matches end
     for job, info in pairs(servers) do
-        if job ~= game.JobId and predicate(info) then
+        if tostring(job) ~= game.JobId and predicate(info) then
             table.insert(matches, { Job = job, Region = info.Region, Count = info.Count, Bounty = info.Bounty })
         end
     end
@@ -4057,93 +4299,11 @@ local function PickServer(servers)
     if #relaxed > 0 then
         return relaxed[math.random(1, #relaxed)], true
     end
-    return nil, false
-end
-
-local HopPhase = "idle"
-local HopPrepStartY = nil
-
-function HopActive()
-    return HopPhase ~= "idle"
-end
-
-local HopAscendThread = nil
-local function StartHopAscend()
-    if HopAscendThread then return end
-    if not HopPrepStartY then
-        local hrp0 = GetHRP(LocalPlayer)
-        HopPrepStartY = hrp0 and hrp0.Position.Y or 0
+    local fallback = CollectMatches(servers, MatchServerAnyRegion)
+    if #fallback > 0 then
+        return fallback[math.random(1, #fallback)], true
     end
-    HopAscendThread = task.spawn(function()
-        while HopActive() do
-            local hrp = GetHRP(LocalPlayer)
-            if hrp then
-                if hrp.Position.Y - HopPrepStartY < 1500 then
-                    SafeCall(FleeUpLogic)
-                else
-                    FlyStop()
-                end
-            end
-            task.wait(0.1)
-        end
-        FlyStop()
-        ClearFlightComponents()
-        local char = LocalPlayer.Character
-        if char then SetCharNoclip(char, false) end
-        HopPrepStartY = nil
-        HopAscendThread = nil
-    end)
-end
-
-local HopInterruptedByDanger = false
-local HOP_LANDING_GRACE = 5
-local HOP_DELAY = 5
-local HopCooldownUntil = 0
-local HopWaitUntil = 0
-
-local function BeginHopMatch()
-    HopPhase = "matching"
-    task.spawn(function()
-        local servers = GetServerList()
-        local target = PickServer(servers)
-        if not target then
-            ServerHopCache.List = nil
-            servers = GetServerList()
-            target = PickServer(servers)
-        end
-
-        if not HopActive() then return end
-
-        if not target then
-            task.wait(3)
-            HopPhase = "idle"
-            HopCooldownUntil = tick() + HOP_LANDING_GRACE
-            return
-        end
-
-        if IsBountyAtRisk() then
-            HopPhase = "preparing"
-            HopInterruptedByDanger = true
-            return
-        end
-
-        local browser = ReplicatedStorage:FindFirstChild("__ServerBrowser")
-        if browser then
-            -- Final gate: never leave while bounty/honor is at risk (fresh read, not the 0.5s cache).
-            if GetCombatStatus() == "BountyAtRisk" then
-                HopPhase = "preparing"
-                HopInterruptedByDanger = true
-                return
-            end
-            if not HopActive() or (CurrentTarget and not Stay.Armed) then
-                return
-            end
-            HUD.QueueAutoReExecute()
-            pcall(function() browser:InvokeServer("teleport", target.Job) end)
-        end
-        task.wait(5)
-        HopPhase = "idle"
-    end)
+    return nil, false
 end
 
 local function DoServerHop()
@@ -6019,7 +6179,7 @@ do
 
     task.spawn(function()
         while true do
-            task.wait(0.6)
+            task.wait(Settings.ESP and 0.9 or 2.0)
             if Settings.ESP then
                 local tgtChar = CurrentTarget and CurrentTarget.Character
                 if tgtChar and tgtChar.Parent then
@@ -6544,7 +6704,7 @@ end
 local LastSavedSnapshot = nil
 task.spawn(function()
     while true do
-        task.wait(15)
+        task.wait(30)
         if Settings.AutoSaveConfig and type(writefile) == "function" and not ConfigLoading then
             local ok, snapshot = pcall(function() return HttpService:JSONEncode(Settings) end)
             if ok and snapshot then
